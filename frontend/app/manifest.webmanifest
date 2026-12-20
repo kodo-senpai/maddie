@@ -1,14 +1,14 @@
 {
   "name": "Maddie — your little companion",
   "short_name": "Maddie",
-  "description": "Ek chhoti si companion pet jo tumhari baat sunti hai, saath padhai me help karti hai aur kabhi akela nahi chhodti.",
+  "description": "Maddie — ek smart, pyaari companion pet jo tumhari baat sunti hai, padhai me help karti hai aur kabhi akela nahi chhodti.",
   "id": "/app/",
   "start_url": "/app/",
   "scope": "/app/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#17122b",
-  "theme_color": "#17122b",
+  "background_color": "#ffe7d1",
+  "theme_color": "#ffe7d1",
   "lang": "en-IN",
   "categories": ["lifestyle", "productivity"],
   "icons": [

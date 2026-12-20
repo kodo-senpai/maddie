@@ -1,22 +1,30 @@
-// Maddie service worker: network-first for app code, cache fallback offline.
-const CACHE = 'maddie-app-v1';
+// Maddie service worker: network-first for app code, cache-first for clips and images.
+const CACHE = 'maddie-app-v3';
+const CLIPS = [
+  'neutral', 'happy', 'surprised', 'confused', 'angry',
+  'crying', 'shy', 'love', 'sleepy', 'yawn',
+  'sparkle', 'smug', 'shocked', 'annoyed', 'thinking',
+  'excited', 'sad', 'playful', 'starstruck', 'content'
+].map((n) => './clips/' + n + '.webp');
+
 const SHELL = [
   './',
   './index.html',
   './style.css',
   './app.js',
-  './pet.js',
   './config.js',
   './manifest.webmanifest',
-  './vendor/three.module.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  ...CLIPS
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((cache) => Promise.allSettled(SHELL.map((url) => cache.add(url))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -52,7 +60,7 @@ self.addEventListener('fetch', (event) => {
         .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
     );
   } else {
-    // cache-first for images, vendor libs, icons
+    // cache-first for clips, images, icons
     event.respondWith(
       caches.match(req).then((hit) => {
         if (hit) return hit;

@@ -1,6 +1,6 @@
 # Maddie — your little companion 💜
 
-Ek cute companion pet app: 3D interactive pet, chat + voice, pomodoro dost, aur ek tap me install.
+Ek cute, smart companion pet app: 20 super-res expressions, chat + voice, smart yaadein, gamified home, smart Pomodoro, breathing break, aur floating pet jab app band ho. **Developed by Mendarua.**
 
 - **Landing page (share this link):** https://maddie-dtx.pages.dev/
 - **App (PWA):** https://maddie-dtx.pages.dev/app/
@@ -11,14 +11,17 @@ Ek cute companion pet app: 3D interactive pet, chat + voice, pomodoro dost, aur 
 
 | Feature | Kahan |
 | --- | --- |
-| Low-poly 3D pet (Three.js), tap reactions, emotions, idle animations | `frontend/app/pet.js` |
-| Doodles overlay (hearts, stars, Zzz, sweat drop, notes) | `frontend/app/app.js` + `style.css` |
-| Full-screen chat, mic (speech-to-text), auto voice, history in localStorage | `frontend/app/app.js` |
-| Pomodoro 25/5 + pet reactions + notification + chime | `frontend/app/app.js` |
-| Brain: NVIDIA NIM (OpenAI-compatible), personality prompt, mood | `worker/src/index.js` |
-| Voice: Edge TTS (Ana / Neerja / Swara), fallback Google TTS + phone speech | `worker/src/tts.js`, `drm.js` |
-| Rate limit + simple guard (origin + client header) | `worker/src/index.js` |
-| PWA (manifest + service worker, auto updates) | `frontend/app/` |
+| 20 expression clips (4x super-resolution + transparent background) | `frontend/app/clips/*.webp` |
+| Warm game-style home: level, energy, bond, daily missions, side buttons, dock | `frontend/app/index.html`, `style.css`, `app.js` |
+| Interactive pet: tap reactions, pointer tilt, flying clip stickers, idle lines | `frontend/app/app.js` |
+| Chat + mic + auto voice + smart quick replies + app actions | `frontend/app/app.js` |
+| Smart brain: memory of name/likes/exam, actions (focus, breathe, gift, mood), useful Hinglish replies | `worker/src/index.js` |
+| 11 Edge TTS voices (Ana, Maisie, Ava, Emma, Jenny, Aria, Michelle, Neerja, Neerja Expressive, Swara, Madhur) + fallback | `worker/src/index.js`, `tts.js`, `drm.js` |
+| Smart Pomodoro: focus/short/long break, 4-session round, task name, 15/25/40/50 min presets, daily stats, chime + notification | `frontend/app/app.js` |
+| Breathe exercise (4-4-6, 3 rounds) + mood check-in + gift + daily missions + bond/XP/levels | `frontend/app/app.js` |
+| "Yaadein" memory sheet (see/forget what Maddie remembers) | `frontend/app/app.js` |
+| Floating pet (Android overlay bubble, drag + tap to open app, foreground notification) | `android/.../FloatingPetService.kt`, `MainActivity.kt` |
+| PWA (manifest + service worker, clips cached, auto updates) | `frontend/app/` |
 | APK (WebView wrapper that loads the live URL) | `android/` |
 | APK build + GitHub Release | `.github/workflows/android.yml` |
 
@@ -29,20 +32,36 @@ Phone (APK or PWA) ──► Cloudflare Pages  https://maddie-dtx.pages.dev/app/
       │  chat / tts
       ▼
 Cloudflare Worker  https://maddie-api.kodo-senpai.workers.dev
-      ├──► NVIDIA NIM  (chat, key = Cloudflare secret NVIDIA_API_KEY)
-      └──► Edge TTS    (voice audio; Google TTS fallback)
+      ├──► NVIDIA NIM  (chat + memory + actions, key = Cloudflare secret NVIDIA_API_KEY)
+      └──► Edge TTS    (11 voices; Google TTS fallback)
 ```
 
 - Frontend kabhi bhi seedha NVIDIA ko call nahi karta. Key sirf Worker secret me hai.
 - APK ek patla WebView wrapper hai jo live URL kholta hai — frontend changes app kholne pe turant dikhte hain, naya APK nahi chahiye.
 
+## Floating pet (APK)
+
+1. App kholo → **Settings → Floating pet** on karo.
+2. Phone ek baar "Display over other apps / Anya apps ke upar dikhayein" permission maangega — allow karo (Android 13+ pe notification permission bhi).
+3. App band ya background me karo — Maddie ka chhota floating bubble screen par rahega.
+4. Bubble ko drag karke edge par le jao, ya tap karke wapas app kholo.
+5. Band karna ho to Settings me toggle off karo, ya notification me "Band karo" dabao.
+
+Floating pet WebView overlay permission + foreground service use karta hai (`SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`).
+
+## Voice list
+
+`auto` (language ke hisaab se: English → Ana, Hinglish → Neerja, Hindi → Swara), `ana`, `maisie`, `ava`, `emma`, `jenny`, `aria`, `michelle`, `neerja`, `neerjaex`, `swara`, `madhur`.
+
+Edge TTS unofficial hai; agar fail ho to Google TTS, phir phone ka speechSynthesis fallback use hota hai.
+
 ## Updates
 
-- **Frontend (PWA + APK):** `git push` → Cloudflare Pages deploy → app kholne pe naya version (service worker network-first cache).
+- **Frontend (PWA + APK):** `git push` → Cloudflare Pages deploy → app kholne pe naya version (service worker network-first for code, cache-first for clips).
   (Ek baar Cloudflare dashboard me Pages project `maddie` ko GitHub repo se connect karna hoga — Settings → Builds & deployments → Connect to Git → repo `kodo-senpai/maddie`, build output directory `frontend`, build command khali.)
   Ya manually: `bash scripts/deploy.sh`
 - **Backend:** `cd worker && npx wrangler deploy` (ya `bash scripts/deploy.sh`).
-- **APK:** sirf jab `android/` change ho. `main` pe push → GitHub Actions APK build karke Release `apk-<build number>` pe daalta hai. Purani APK me `Update ✨` button dikhta hai aur nayi APK download hoti hai.
+- **APK:** sirf jab `android/` change ho. `main` pe push → GitHub Actions APK build karke Release `apk-<build number>` pe daalta hai. Purani APK me `Update ✨` button dikhta hai.
 
 ## Secrets & config
 
@@ -55,8 +74,8 @@ Cloudflare Worker  https://maddie-api.kodo-senpai.workers.dev
 ## Limits (key safe rakhne ke liye)
 
 - Guard: `X-Maddie-Client: maddie-pwa-v1` header + allowed origin (`*.pages.dev`, localhost). Baaki 403.
-- Rate limit per IP per minute: chat 18, TTS 40 (KV me count, 429 on limit).
-- Chat: max 16 messages, 1500 chars each, 180 output tokens. TTS: max 450 chars.
+- Rate limit per IP per minute: chat 20, TTS 60 (KV me count, 429 on limit).
+- Chat: max 16 messages, 1500 chars each, 420 output tokens; memory max 12 facts. TTS: max 450 chars.
 
 ## Local development
 
@@ -68,9 +87,17 @@ cd worker && npx wrangler dev
 cd frontend && python -m http.server 8788 --bind 127.0.0.1
 ```
 
+## Clip generation (super-resolution)
+
+Source GIF: 20 emote frames (274×276). Har frame ka cream background flood-fill se hataya, 4× Lanczos upscale + unsharp, transparent WebP me save kiya (~880–1090 px, 83–111 KB each). Android floating bubble ke liye `happy.webp` ka 460 px PNG `drawable-nodpi/pet_floating.png` me hai.
+
 ## APK build (local, optional)
 
 ```bash
 cd android && gradle assembleDebug -PversionCode=1 -PversionName=1.0.0
 # output: android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+---
+
+Developed by **Mendarua** · Made with 💜

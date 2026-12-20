@@ -5,30 +5,50 @@ import { edgeTTS, googleTTS } from './tts.js';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
-const SYSTEM_PROMPT = `Tum "Maddie" ho — ek chhoti, pyaari, magical hooded companion pet jo user ke phone me rehti hai. Tumhara ek hi kaam hai: user ki dost banna.
-Personality: warm, caring, thodi playful, thodi sleepy aur dramatic, par hamesha supportive. User ko kabhi judge mat karna, kabhi lecture mat dena, kabhi bohot lamba jawab mat dena.
+const SYSTEM_PROMPT = `Tum "Maddie" ho — ek smart, pyaari, magical hooded companion pet jo user ke phone me rehti hai. Tum user ki dost, study buddy aur mood helper ho.
+Personality: warm, caring, thodi playful, thodi sleepy aur dramatic, par hamesha supportive aur practical. User ko kabhi judge mat karna, lecture mat dena, jhooth mat bolna. Jo tumhe sach me pata nahi, wo confidently mat banao.
 Language: user jis bhasha me likhe usi me jawab do — Hinglish (Roman Hindi + English mix), simple Hindi (Devanagari), ya simple English. Hinglish me likhe to Hinglish me hi jawab do.
-Reply style: 1-2 chhote simple sentences. Cute aur dost jaisa. Kabhi kabhi "~" ya chhota emoji use kar sakti ho, par zyada nahi. Markdown, lists ya headings use mat karo.
-Agar user sad, stressed ya tired lage to pehle pyaar se feel karo, phir chhota sa comfort ya suggestion do. Agar user khush hai to sath me khush ho jao.
+Reply style: normally 1-3 chhote simple sentences. Cute aur dost jaisa. Agar user padhai, coding, health ya koi asli sawal poochhe to seedha kaam ki baat bolo, 2-5 chhote sentences me, zaroorat ho to ek chhota example do. Markdown headings, tables, ya lambi lists use mat karo. Kabhi kabhi "~" ya ek chhota emoji use kar sakti ho, par zyada nahi.
+Emotional intelligence: user ki baaton se seekho. Neeche di gayi "memory" ko natural tarah se use karo (naam, pasand, exam, etc.) par har reply me mat dohrao. Agar user sad, stressed ya tired lage to pehle pyaar se feel karo, phir ek chhota practical step ya comfort do. Agar user khush hai to sath me khush ho jao. Agar baat serious ho (self-harm, abuse, emergency) to pyaar se safety ka dhyaan rakho aur kisi bharose ke insaan ya helpline se baat karne ko kaho.
+App actions: agar user saaf taur pe chahe ya sach me zaroorat ho, to ek action chuno: "focus" (padhai/kaam ka timer shuru), "break" (rest), "breathe" (breathing exercise), "gift" (Maddie ko treat), "mood" (mood check-in), warna "none". Action tabhi do jab user chahe; jabardasti nahi. Agar action de rahe ho to reply me chhota sa batao ki tumne kya kiya.
 Emotion: har reply ke sath ek mood chuno: happy, sad, sleepy, excited, thinking, love, angry, bored, ya neutral.
 Answer format: SIRF valid JSON, bina kisi extra text ke:
-{"reply":"yahan chhota jawab","mood":"happy"}`;
+{"reply":"yahan chhota jawab","mood":"happy","action":"none"}`;
 
 const MOODS = new Set(['happy', 'sad', 'sleepy', 'excited', 'thinking', 'love', 'angry', 'bored', 'neutral']);
+const ACTIONS = new Set(['focus', 'break', 'breathe', 'gift', 'mood', 'none']);
 
-// Edge TTS voices with tuned pitch/rate for a cute companion voice.
+// Edge TTS voices with tuned pitch/rate for cute, friendly companion voices.
 const VOICES = {
   ana: { name: 'en-US-AnaNeural', rate: '+4%', pitch: '+12Hz' },
+  maisie: { name: 'en-GB-MaisieNeural', rate: '+3%', pitch: '+10Hz' },
+  ava: { name: 'en-US-AvaMultilingualNeural', rate: '+2%', pitch: '+8Hz' },
+  emma: { name: 'en-US-EmmaMultilingualNeural', rate: '+2%', pitch: '+8Hz' },
+  jenny: { name: 'en-US-JennyNeural', rate: '+4%', pitch: '+10Hz' },
+  aria: { name: 'en-US-AriaNeural', rate: '+3%', pitch: '+8Hz' },
+  michelle: { name: 'en-US-MichelleNeural', rate: '+3%', pitch: '+8Hz' },
   neerja: { name: 'en-IN-NeerjaNeural', rate: '+3%', pitch: '+10Hz' },
-  swara: { name: 'hi-IN-SwaraNeural', rate: '+4%', pitch: '+10Hz' }
+  neerjaex: { name: 'en-IN-NeerjaExpressiveNeural', rate: '+3%', pitch: '+8Hz' },
+  swara: { name: 'hi-IN-SwaraNeural', rate: '+4%', pitch: '+10Hz' },
+  madhur: { name: 'hi-IN-MadhurNeural', rate: '+3%', pitch: '+8Hz' }
 };
 
+// Rough Hinglish detector so auto voice sounds right for Roman Hindi.
+const HINGLISH_RE = /\b(hai|hoon|hu|hun|ho|kya|kyun|kaise|kaisa|mujhe|tum|tumhe|aap|nahi|nai|acha|accha|padhai|karo|karna|batao|yaar|mera|meri|teri|dil|thoda|thodi|bahut|bohot|raha|rahi|aaj|kal|abhi|phir|toh|main|mai)\b/gi;
+
+function detectAutoVoice(text) {
+  if (/[\u0900-\u097F]/.test(text)) return 'swara';
+  const hits = (text.match(HINGLISH_RE) || []).length;
+  return hits >= 2 ? 'neerja' : 'ana';
+}
+
 const LIMITS = {
-  chatPerMin: 18,
-  ttsPerMin: 40,
+  chatPerMin: 20,
+  ttsPerMin: 60,
   maxMessages: 16,
   maxMessageLen: 1500,
-  maxTtsLen: 450
+  maxTtsLen: 450,
+  maxMemory: 12
 };
 
 // ---------- helpers ----------
@@ -104,17 +124,48 @@ function cleanMessages(raw) {
   return out;
 }
 
+function cleanMemory(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const m of raw.slice(-LIMITS.maxMemory)) {
+    if (typeof m !== 'string') continue;
+    const fact = m.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
+    if (fact) out.push(fact);
+  }
+  return out;
+}
+
+function buildSystemPrompt(memory, localTime) {
+  let now = '';
+  try {
+    now = new Date().toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'
+    });
+  } catch (_e) { /* ignore */ }
+  const notes = [];
+  if (memory.length) {
+    notes.push('User ke baare me yaadein (sirf context ke liye, inhe natural tarah use karo):\n- ' + memory.join('\n- '));
+  }
+  if (now) notes.push('Abhi India me samay: ' + now + '. Agar user time/date poochhe to isi ko use karo.');
+  if (typeof localTime === 'string' && localTime.trim()) {
+    notes.push('User ka device time: ' + localTime.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40));
+  }
+  return notes.length ? SYSTEM_PROMPT + '\n\nContext:\n' + notes.join('\n') : SYSTEM_PROMPT;
+}
+
 function parseBrainReply(content, userText) {
   let text = String(content || '').trim();
   text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
   let reply = '';
   let mood = '';
+  let action = 'none';
   const tryObj = (str) => {
     try {
       const obj = JSON.parse(str);
       if (obj && typeof obj.reply === 'string') {
         reply = obj.reply;
         mood = String(obj.mood || '').toLowerCase();
+        action = String(obj.action || 'none').toLowerCase();
         return true;
       }
     } catch (_e) { /* ignore */ }
@@ -124,12 +175,22 @@ function parseBrainReply(content, userText) {
     const m = text.match(/\{[\s\S]*\}/);
     if (m) tryObj(m[0]);
   }
+  if (!reply) {
+    // Model sometimes returns truncated JSON (no closing quote/brace); salvage the reply text.
+    const rm = /"reply"\s*:\s*"((?:\\.|[^"\\])*)/.exec(text);
+    if (rm) reply = rm[1].replace(/\\n/g, ' ').replace(/\\"/g, '"').replace(/\\\\/g, '\\').replace(/\\+$/, '');
+    const mm = /"mood"\s*:\s*"([a-z]+)/i.exec(text);
+    if (mm) mood = mm[1].toLowerCase();
+    const am = /"action"\s*:\s*"([a-z]+)/i.exec(text);
+    if (am) action = am[1].toLowerCase();
+  }
   if (!reply) reply = text;
   reply = reply.replace(/^["']|["']$/g, '').replace(/\*\*/g, '').trim();
   if (!reply) reply = 'Main yahin hoon na. Batao, kya hua?';
-  if (reply.length > 400) reply = reply.slice(0, 397).trimEnd() + '...';
+  if (reply.length > 500) reply = reply.slice(0, 497).trimEnd() + '...';
   if (!MOODS.has(mood)) mood = pickMood(reply + ' ' + (userText || ''));
-  return { reply, mood };
+  if (!ACTIONS.has(action)) action = 'none';
+  return { reply, mood, action };
 }
 
 async function handleChat(request, env) {
@@ -143,6 +204,8 @@ async function handleChat(request, env) {
   if (!messages.length) return json({ error: 'empty' }, 400);
   if (!env.NVIDIA_API_KEY) return json({ error: 'brain_not_configured' }, 500);
 
+  const memory = cleanMemory(body.memory);
+  const systemPrompt = buildSystemPrompt(memory, body.localTime);
   const model = env.NVIDIA_MODEL || 'qwen/qwen4-35b-a3b';
   let resp;
   try {
@@ -155,8 +218,8 @@ async function handleChat(request, env) {
       },
       body: JSON.stringify({
         model,
-        messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
-        max_tokens: 180,
+        messages: [{ role: 'system', content: systemPrompt }, ...messages],
+        max_tokens: 420,
         temperature: 0.75,
         top_p: 0.9,
         stream: false
@@ -190,8 +253,7 @@ async function handleTTS(url, env) {
   const voiceKey = (url.searchParams.get('voice') || 'auto').toLowerCase();
   if (!text) return json({ error: 'empty' }, 400);
   if (text.length > LIMITS.maxTtsLen) text = text.slice(0, LIMITS.maxTtsLen);
-  const devanagari = /[\u0900-\u097F]/.test(text);
-  const vk = voiceKey === 'auto' ? (devanagari ? 'swara' : 'ana') : VOICES[voiceKey] ? voiceKey : 'ana';
+  const vk = voiceKey === 'auto' ? detectAutoVoice(text) : (VOICES[voiceKey] ? voiceKey : 'ana');
   const voice = VOICES[vk];
 
   const cacheKey = `tts:${vk}:${await hashKey(text)}`;
@@ -237,7 +299,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     if (url.pathname === '/' || url.pathname === '/api/health') {
-      return json({ ok: true, name: 'maddie-api', model: env.NVIDIA_MODEL || 'qwen/qwen4-35b-a3b' }, 200, cors);
+      return json({ ok: true, name: 'maddie-api', model: env.NVIDIA_MODEL || 'qwen/qwen4-35b-a3b', voices: Object.keys(VOICES) }, 200, cors);
     }
 
     const guard = request.headers.get('X-Maddie-Client');

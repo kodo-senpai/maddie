@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#17122b">
-  <meta name="description" content="Maddie — ek chhoti si companion pet jo tumhari baat sunti hai, saath padhai me help karti hai aur kabhi akela nahi chhodti.">
+  <meta name="theme-color" content="#ffe7d1">
+  <meta name="description" content="Maddie — ek smart, pyaari companion pet jo tumhari baat sunti hai, padhai me help karti hai aur kabhi akela nahi chhodti.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Maddie">
   <title>Maddie — your little companion</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -16,45 +16,109 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="bg-blobs" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+  <div class="bg-scene" aria-hidden="true">
+    <i class="room-blob rb1"></i><i class="room-blob rb2"></i><i class="room-blob rb3"></i>
+    <span class="light-beam lb1"></span><span class="light-beam lb2"></span>
+  </div>
 
   <!-- HOME -->
   <main id="home" class="home">
-    <header class="topbar">
-      <div class="brand"><img src="icons/icon-192.png" alt="" class="brand-ico"><span>Maddie</span></div>
-      <div class="top-actions">
+    <header class="hud">
+      <button id="levelBadge" class="level-badge" type="button" aria-label="Level">
+        <span class="lv-label">LV</span>
+        <b id="levelNum">1</b>
+      </button>
+      <div class="hud-right">
+        <button id="btnEnergy" class="stat-pill energy" type="button" aria-label="Energy">
+          <i class="pill-ico">⚡</i>
+          <span class="pill-body"><b id="energyText">100/100</b><span class="mini-bar"><em id="energyBar"></em></span></span>
+        </button>
+        <button id="btnBond" class="stat-pill bond" type="button" aria-label="Bond">
+          <i class="pill-ico gem">✦</i><b id="bondNum">120</b>
+        </button>
         <button id="btnUpdate" class="pill update-pill hidden" type="button">Update ✨</button>
-        <button id="btnSettings" class="icon-btn" type="button" aria-label="Settings">⚙️</button>
       </div>
     </header>
 
-    <section id="stage" class="stage" aria-label="Maddie the pet">
-      <canvas id="petCanvas"></canvas>
-      <img id="petFallback" src="../img/pet.jpg" alt="Maddie" class="pet-fallback hidden">
-      <div id="doodles" class="doodles" aria-hidden="true"></div>
-      <div id="bubble" class="bubble" role="status" aria-live="polite"><span id="bubbleText">Hmm... aaj kya karein?</span></div>
-    </section>
+    <div class="hud-sub">
+      <button id="questBanner" class="quest-banner" type="button">
+        <span class="quest-tag">DAILY</span>
+        <span id="questText" class="quest-text">Maddie se 3 baar baat karo</span>
+        <em id="questProgress">0/3</em>
+      </button>
+    </div>
 
-    <section class="actions">
-      <button id="btnChat" class="action primary" type="button">
-        <span class="act-ico">💬</span><span><b>Chat with Maddie</b><small>Baat karo, mic se bhi</small></span>
+    <div class="home-mid">
+      <div class="side-col left">
+        <button id="btnBreathe" class="side-btn" type="button" aria-label="Breathing exercise">
+          <i>🌬️</i><span>Breathe</span>
+        </button>
+        <button id="btnMood" class="side-btn" type="button" aria-label="Mood check-in">
+          <i>🫧</i><span>Mood</span>
+        </button>
+      </div>
+      <div class="side-col right">
+        <button id="btnGift" class="side-btn" type="button" aria-label="Give a gift">
+          <i>🎁</i><span>Gift</span>
+        </button>
+        <button id="btnDiary" class="side-btn" type="button" aria-label="Memories">
+          <i>📖</i><span>Yaadein</span>
+        </button>
+      </div>
+
+      <section id="stage" class="stage" aria-label="Maddie the pet">
+        <div id="petActor" class="pet-actor">
+          <div id="petTilt" class="pet-tilt">
+            <img id="petClip" src="clips/neutral.webp" alt="Maddie" draggable="false">
+          </div>
+        </div>
+        <div id="stickerLayer" class="sticker-layer" aria-hidden="true"></div>
+        <div id="bubble" class="bubble" role="status" aria-live="polite"><span id="bubbleText">Hmm... aaj kya karein?</span></div>
+      </section>
+    </div>
+
+    <div class="home-bottom">
+      <div class="tap-row">
+        <span class="tap-badge">TAP</span>
+        <button id="btnTask" class="task-pill" type="button"><span class="tw">✦</span><span id="taskText">Maddie ko tap karke dekho</span><span class="tw">✦</span></button>
+      </div>
+
+      <button id="btnChat" class="cta-main" type="button">
+        <span class="cta-spark s1">✦</span><span class="cta-spark s2">✧</span>
+        <span class="cta-text"><b>Chat with Maddie</b><small>baat karo · mic se bhi</small></span>
       </button>
-      <button id="btnPomo" class="action" type="button">
-        <span class="act-ico">⏳</span><span><b>Pomodoro</b><small>25 min focus, 5 min break</small></span>
-      </button>
-    </section>
-    <p class="hint">Tap Maddie — wo react karegi ✨</p>
+      <p class="credit-mini">Developed by <b>Mendarua</b> · made with 💜</p>
+    </div>
+
+    <nav class="dock" aria-label="Main navigation">
+      <button class="dock-item active" data-nav="home" type="button"><i>🏠</i><span>Home</span></button>
+      <button class="dock-item" data-nav="chat" type="button"><i>💬</i><span>Chat</span></button>
+      <button class="dock-item" data-nav="focus" type="button"><i>⏳</i><span>Focus</span></button>
+      <button class="dock-item" data-nav="settings" type="button"><i>⚙️</i><span>Settings</span></button>
+    </nav>
   </main>
 
   <!-- POMODORO SHEET -->
-  <div id="pomoSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Pomodoro timer">
+  <div id="pomoSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Focus timer">
     <div class="sheet-card pomo-card">
       <div class="sheet-head">
-        <h2>Pomodoro</h2>
+        <div class="sheet-title"><span class="title-ico">⏳</span><h2>Focus with Maddie</h2></div>
         <button class="icon-btn sheet-close" id="pomoClose" type="button" aria-label="Close">✕</button>
       </div>
+
+      <div class="pomo-tabs" role="tablist">
+        <button class="ptab active" data-pmode="focus" type="button">Focus</button>
+        <button class="ptab" data-pmode="break" type="button">Short break</button>
+        <button class="ptab" data-pmode="long" type="button">Long break</button>
+      </div>
+
       <div class="ring-wrap">
         <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#8b74ff"/><stop offset="55%" stop-color="#ff8fb1"/><stop offset="100%" stop-color="#ffc65c"/>
+            </linearGradient>
+          </defs>
           <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
           <circle class="ring-fg" id="ringProgress" cx="60" cy="60" r="52"></circle>
         </svg>
@@ -63,33 +127,65 @@
           <small id="pomoLabel">Focus time</small>
         </div>
       </div>
+
+      <div id="pomoCycles" class="pomo-cycles" aria-label="Sessions in this round"></div>
+
+      <div class="pomo-task-row">
+        <span>🎯</span>
+        <input id="pomoTask" type="text" maxlength="60" placeholder="Aaj kya kar rahe ho? (optional)" autocomplete="off">
+      </div>
+
+      <div class="pomo-durations" id="durFocus">
+        <button class="chip" data-pd="15" data-pmode="focus" type="button">15 min</button>
+        <button class="chip" data-pd="25" data-pmode="focus" type="button">25 min</button>
+        <button class="chip" data-pd="40" data-pmode="focus" type="button">40 min</button>
+        <button class="chip" data-pd="50" data-pmode="focus" type="button">50 min</button>
+      </div>
+      <div class="pomo-durations hidden" id="durBreak">
+        <button class="chip" data-pd="5" data-pmode="break" type="button">5 min</button>
+        <button class="chip" data-pd="10" data-pmode="break" type="button">10 min</button>
+        <button class="chip" data-pd="15" data-pmode="break" type="button">15 min</button>
+      </div>
+      <div class="pomo-durations hidden" id="durLong">
+        <button class="chip" data-pd="10" data-pmode="long" type="button">10 min</button>
+        <button class="chip" data-pd="15" data-pmode="long" type="button">15 min</button>
+        <button class="chip" data-pd="20" data-pmode="long" type="button">20 min</button>
+        <button class="chip" data-pd="25" data-pmode="long" type="button">25 min</button>
+      </div>
+
       <p id="pomoTip" class="pomo-tip">Main yahin hoon. Tum apna kaam karo, main dhyan rakhti hoon ~</p>
+
       <div class="pomo-controls">
         <button id="pomoStart" class="action primary" type="button">Start</button>
         <button id="pomoReset" class="action ghost" type="button">Reset</button>
+        <button id="pomoSkip" class="action ghost" type="button">Skip</button>
       </div>
-      <div class="pomo-modes">
-        <button class="chip active" data-mode="focus" type="button">Focus · 25 min</button>
-        <button class="chip" data-mode="break" type="button">Break · 5 min</button>
-      </div>
+      <p id="pomoStats" class="pomo-stats">Aaj: 0 sessions · 0 min focus</p>
     </div>
   </div>
 
   <!-- CHAT SCREEN -->
   <section id="chatScreen" class="chat hidden" role="dialog" aria-modal="true" aria-label="Chat with Maddie">
     <header class="chat-head">
-      <img src="icons/icon-192.png" class="mini-pet" alt="Maddie">
+      <div class="mini-pet-wrap"><img src="clips/happy.webp" class="mini-pet" alt="Maddie"><i class="online-dot"></i></div>
       <div class="chat-id">
         <b>Maddie</b>
-        <span id="chatStatus">online · tumhari dost</span>
+        <span id="chatStatus">online · tumhari smart dost</span>
       </div>
       <button id="btnVoiceToggle" class="icon-btn" type="button" aria-label="Toggle voice" title="Auto voice">🔊</button>
       <button id="btnCloseChat" class="icon-btn" type="button" aria-label="Close chat">✕</button>
     </header>
     <div id="messages" class="messages"></div>
     <div id="typing" class="typing hidden" aria-hidden="true">
-      <img src="icons/icon-192.png" class="typing-pet" alt="">
-      <span></span><span></span><span></span>
+      <img src="clips/thinking.webp" class="typing-pet" alt="">
+      <span class="typing-text">Maddie soch rahi hai</span>
+      <i></i><i></i><i></i>
+    </div>
+    <div id="chatSuggestions" class="chat-suggestions" aria-label="Quick replies">
+      <button type="button" data-suggest="Mera mood thoda off hai">Mood off hai 🥺</button>
+      <button type="button" data-suggest="Padhai me help chahiye, focus kaise karun?">Padhai me help 📚</button>
+      <button type="button" data-suggest="Ek cute joke sunao">Joke sunao 😂</button>
+      <button type="button" data-suggest="Mere liye ek chhota sa plan banao">Plan banao ✨</button>
     </div>
     <form id="chatForm" class="chat-input" autocomplete="off">
       <button type="button" id="btnMic" class="mic-btn" aria-label="Speak">🎤</button>
@@ -102,24 +198,96 @@
   <div id="settingsSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Settings">
     <div class="sheet-card">
       <div class="sheet-head">
-        <h2>Settings</h2>
+        <div class="sheet-title"><span class="title-ico">⚙️</span><h2>Settings</h2></div>
         <button class="icon-btn sheet-close" id="settingsClose" type="button" aria-label="Close">✕</button>
       </div>
-      <label class="field">
-        <span>Maddie ki awaaz</span>
-        <select id="voiceSelect">
-          <option value="auto">Auto (cute)</option>
-          <option value="ana">Ana — cute English</option>
-          <option value="neerja">Neerja — Indian English</option>
-          <option value="swara">Swara — Hindi</option>
-        </select>
+
+      <label class="field-col">
+        <span class="field-label">Maddie ki awaaz</span>
+        <select id="voiceSelect"></select>
       </label>
+      <button id="btnVoiceTest" class="action soft" type="button">🔊 Awaaz sun ke dekho</button>
+
       <label class="field toggle-field">
-        <span>Jawab bol ke sunao</span>
+        <span><b>Jawab bol ke sunao</b><small>Maddie apne jawab voice me bolegi</small></span>
         <input id="autoSpeak" type="checkbox" checked>
       </label>
+
+      <label class="field toggle-field">
+        <span><b>Floating pet</b><small id="floatingNote">App band hone par bhi Maddie screen par float karegi.</small></span>
+        <input id="floatingToggle" type="checkbox">
+      </label>
+
+      <button id="btnMemoryManage" class="action soft" type="button">📖 Maddie ki yaadein</button>
       <button id="btnClearChat" class="action ghost" type="button">Chat history clear karo</button>
+
+      <div class="credit-card">
+        <span>Developed by</span>
+        <b>Mendarua</b>
+      </div>
       <p class="settings-note" id="appVersion">Maddie · web app</p>
+    </div>
+  </div>
+
+  <!-- MISSIONS SHEET -->
+  <div id="missionsSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Daily missions">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">🎯</span><h2>Daily missions</h2></div>
+        <button class="icon-btn sheet-close" id="missionsClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="sheet-sub">Roz ke chhote kaam — poore karo aur bond badhao ✦</p>
+      <div id="missionsList" class="mission-list"></div>
+    </div>
+  </div>
+
+  <!-- MOOD SHEET -->
+  <div id="moodSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Mood check-in">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">🫧</span><h2>Aaj kaisa mehsoos ho raha hai?</h2></div>
+        <button class="icon-btn sheet-close" id="moodClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="moodGrid" class="mood-grid">
+        <button class="mood-btn" data-mood="happy" type="button"><img src="clips/happy.webp" alt=""><span>Khush 😄</span></button>
+        <button class="mood-btn" data-mood="neutral" type="button"><img src="clips/neutral.webp" alt=""><span>Normal 🙂</span></button>
+        <button class="mood-btn" data-mood="sad" type="button"><img src="clips/sad.webp" alt=""><span>Udaas 🥺</span></button>
+        <button class="mood-btn" data-mood="sleepy" type="button"><img src="clips/sleepy.webp" alt=""><span>Thak gaya 😴</span></button>
+        <button class="mood-btn" data-mood="angry" type="button"><img src="clips/angry.webp" alt=""><span>Gussa 😤</span></button>
+        <button class="mood-btn" data-mood="love" type="button"><img src="clips/love.webp" alt=""><span>Pyaar 🥰</span></button>
+      </div>
+      <p id="moodResult" class="sheet-sub center">Sach batao, main sun rahi hoon ~</p>
+    </div>
+  </div>
+
+  <!-- BREATHE SHEET -->
+  <div id="breatheSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Breathing exercise">
+    <div class="sheet-card breathe-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">🌬️</span><h2>Ek chhota breathe break</h2></div>
+        <button class="icon-btn sheet-close" id="breatheClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="sheet-sub center">3 rounds · 4 second in, 4 hold, 6 out. Bas mere saath karo.</p>
+      <div class="breathe-wrap">
+        <div id="breatheOrb" class="breathe-orb idle"><span id="breathePhase">Ready?</span><small id="breatheCount"></small></div>
+      </div>
+      <p id="breatheHint" class="pomo-tip">Phone thoda neeche rakho, kandhe dheele karo ~</p>
+      <div class="pomo-controls single">
+        <button id="breatheStart" class="action primary" type="button">Start breathing</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MEMORY SHEET -->
+  <div id="memorySheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Memories">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">📖</span><h2>Maddie ki yaadein</h2></div>
+        <button class="icon-btn sheet-close" id="memoryClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="sheet-sub">Jo baatein tumne batayi, Maddie unhe yaad rakhti hai taaki tumhe better samajh sake.</p>
+      <div id="memoryList" class="memory-list"></div>
+      <p id="memoryEmpty" class="sheet-sub center">Abhi koi yaad nahi. Chat me apna naam ya pasand batao ~</p>
     </div>
   </div>
 

@@ -6,8 +6,11 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -24,16 +27,23 @@ class MainActivity : Activity() {
     companion object {
         private const val VOICE_REQUEST = 77
         private const val AUDIO_PERMISSION_REQUEST = 55
+        private const val NOTIFICATION_REQUEST = 66
+        private const val PREFS = "maddie_prefs"
+        private const val KEY_FLOATING = "floating_pet"
         private var pendingVoiceStart = false
         private var pendingPermissionRequest: PermissionRequest? = null
     }
 
+    private var pendingFloatingPermission = false
+    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyWarmSystemBars()
         web = WebView(this)
         setContentView(web)
-        web.setBackgroundColor(0xFF17122B.toInt())
+        web.setBackgroundColor(0xFFFFE7D1.toInt())
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
@@ -71,12 +81,67 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun applyWarmSystemBars() {
+        window.statusBarColor = 0xFFFFE7D1.toInt()
+        window.navigationBarColor = 0xFFFFE7D1.toInt()
+        var flags = window.decorView.systemUiVisibility
+        flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        window.decorView.systemUiVisibility = flags
+    }
+
     inner class Bridge {
         @JavascriptInterface
         fun getVersionCode(): Int = BuildConfig.VERSION_CODE
 
         @JavascriptInterface
         fun getVersionName(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun openUrl(url: String) {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) { }
+            }
+        }
+
+        @JavascriptInterface
+        fun isFloatingEnabled(): Boolean = prefs.getBoolean(KEY_FLOATING, false)
+
+        @JavascriptInterface
+        fun hasOverlayPermission(): Boolean = canDrawOverlay()
+
+        @JavascriptInterface
+        fun setFloatingEnabled(enabled: Boolean): Boolean {
+            prefs.edit().putBoolean(KEY_FLOATING, enabled).apply()
+            runOnUiThread {
+                if (!enabled) {
+                    stopFloatingService()
+                    return@runOnUiThread
+                }
+                if (!canDrawOverlay()) {
+                    pendingFloatingPermission = true
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
+                    } catch (_: Exception) {
+                        pendingFloatingPermission = false
+                        prefs.edit().putBoolean(KEY_FLOATING, false).apply()
+                        notifyFloating(false)
+                    }
+                } else {
+                    requestNotificationPermissionIfNeeded()
+                    startFloatingService(hideOverlayNow = true)
+                }
+            }
+            return enabled
+        }
 
         @JavascriptInterface
         fun startVoice() {
@@ -89,6 +154,77 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun canDrawOverlay(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+    }
+
+    private fun notifyFloating(on: Boolean) {
+        web.evaluateJavascript(
+            "window.onFloatingChange && window.onFloatingChange(${if (on) "true" else "false"})",
+            null
+        )
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+        }
+    }
+
+    private fun startFloatingService(hideOverlayNow: Boolean) {
+        val intent = Intent(this, FloatingPetService::class.java)
+        intent.action = if (hideOverlayNow) FloatingPetService.ACTION_HIDE else FloatingPetService.ACTION_SHOW
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        } catch (_: Exception) { }
+    }
+
+    private fun stopFloatingService() {
+        try {
+            stopService(Intent(this, FloatingPetService::class.java))
+        } catch (_: Exception) { }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Keep the foreground service alive, but hide the bubble while the app is open.
+        if (prefs.getBoolean(KEY_FLOATING, false) && canDrawOverlay()) {
+            startFloatingService(hideOverlayNow = true)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingFloatingPermission) {
+            pendingFloatingPermission = false
+            val allowed = canDrawOverlay()
+            val wanted = prefs.getBoolean(KEY_FLOATING, false)
+            if (allowed && wanted) {
+                requestNotificationPermissionIfNeeded()
+                startFloatingService(hideOverlayNow = true)
+                notifyFloating(true)
+            } else {
+                prefs.edit().putBoolean(KEY_FLOATING, false).apply()
+                notifyFloating(false)
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // App went to background or was closed: show the floating pet.
+        if (prefs.getBoolean(KEY_FLOATING, false) && canDrawOverlay()) {
+            startFloatingService(hideOverlayNow = false)
+        }
+    }
+
+    override fun onDestroy() {
+        web.destroy()
+        super.onDestroy()
     }
 
     private fun launchVoice() {
@@ -150,10 +286,5 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
-    }
-
-    override fun onDestroy() {
-        web.destroy()
-        super.onDestroy()
     }
 }

@@ -1,11 +1,8 @@
-// Maddie app: pet stage, chat + voice, pomodoro, settings, updates.
-import { createPet } from './pet.js';
-
+// Maddie app: super-res clip pet, smart chat + voice, gamified home, pomodoro, breathe, mood, memory, floating pet bridge.
 const CFG = window.MADDIE_CONFIG || {};
 const API = String(CFG.API || '').replace(/\/+$/, '');
 const REPO = CFG.GITHUB_REPO || 'kodo-senpai/maddie';
 const CLIENT_HEADERS = { 'X-Maddie-Client': 'maddie-pwa-v1' };
-
 const $ = (id) => document.getElementById(id);
 
 // ---------- storage ----------
@@ -26,10 +23,40 @@ const store = {
 const CHAT_KEY = 'maddie.chat.v1';
 const SETTINGS_KEY = 'maddie.settings.v1';
 const POMO_KEY = 'maddie.pomo.v1';
+const GAME_KEY = 'maddie.game.v1';
+const MEMORY_KEY = 'maddie.memory.v1';
 
-let settings = Object.assign({ voice: 'auto', autospeak: true }, store.get(SETTINGS_KEY, {}));
+let settings = Object.assign({
+  voice: 'auto', autospeak: true,
+  pomoFocus: 25, pomoBreak: 5, pomoLong: 15, pomoTask: ''
+}, store.get(SETTINGS_KEY, {}));
+settings.pomoFocus = [15, 25, 40, 50].includes(Number(settings.pomoFocus)) ? Number(settings.pomoFocus) : 25;
+settings.pomoBreak = [5, 10, 15].includes(Number(settings.pomoBreak)) ? Number(settings.pomoBreak) : 5;
+settings.pomoLong = [10, 15, 20, 25].includes(Number(settings.pomoLong)) ? Number(settings.pomoLong) : 15;
+if (typeof settings.pomoTask !== 'string') settings.pomoTask = '';
+
 let history = store.get(CHAT_KEY, []);
 if (!Array.isArray(history)) history = [];
+let memory = store.get(MEMORY_KEY, []);
+if (!Array.isArray(memory)) memory = [];
+memory = memory.filter((m) => typeof m === 'string' && m.trim()).slice(-12);
+
+// ---------- voices ----------
+const VOICES = [
+  { id: 'auto', group: 'Smart', label: 'Auto — language ke hisaab se' },
+  { id: 'ana', group: 'Cute English', label: 'Ana · bubbly child voice' },
+  { id: 'maisie', group: 'Cute English', label: 'Maisie · sweet British child voice' },
+  { id: 'ava', group: 'English', label: 'Ava · soft and natural' },
+  { id: 'emma', group: 'English', label: 'Emma · warm and friendly' },
+  { id: 'jenny', group: 'English', label: 'Jenny · sweet US voice' },
+  { id: 'aria', group: 'English', label: 'Aria · expressive US voice' },
+  { id: 'michelle', group: 'English', label: 'Michelle · gentle US voice' },
+  { id: 'neerja', group: 'Indian voices', label: 'Neerja · Indian English' },
+  { id: 'neerjaex', group: 'Indian voices', label: 'Neerja Expressive · Indian English' },
+  { id: 'swara', group: 'Indian voices', label: 'Swara · Hindi (cute)' },
+  { id: 'madhur', group: 'Indian voices', label: 'Madhur · Hindi (warm)' }
+];
+if (!VOICES.some((v) => v.id === settings.voice)) settings.voice = 'auto';
 
 // ---------- toast ----------
 let toastTimer = 0;
@@ -45,83 +72,112 @@ function toast(text, actionLabel, action) {
   }
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), actionLabel ? 9000 : 3400);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), actionLabel ? 9000 : 3200);
 }
 
-// ---------- pet stage ----------
-const canvas = $('petCanvas');
-let pet = null;
-try {
-  pet = createPet(canvas);
-} catch (e) {
-  console.warn('3D pet failed, using image fallback', e);
-  canvas.classList.add('hidden');
-  $('petFallback').classList.remove('hidden');
-}
-
-function setPetEmotion(name) {
-  if (pet) pet.setEmotion(name);
-  const fb = $('petFallback');
-  if (fb) fb.dataset.mood = name || 'neutral';
-}
-
-// doodles overlay (inline SVG + CSS animation)
-const DOODLE_SVG = {
-  heart: '<svg viewBox="0 0 24 24"><path fill="#ff5c8a" d="M12 21s-7.5-4.6-9.6-9.1C.9 8.4 2.8 4.6 6.4 4.1c2-.3 3.9.7 5.6 2.7 1.7-2 3.6-3 5.6-2.7 3.6.5 5.5 4.3 4 7.8C19.5 16.4 12 21 12 21z"/></svg>',
-  star: '<svg viewBox="0 0 24 24"><path fill="#ffd166" d="M12 2l2.9 6.3 6.9.8-5.1 4.6 1.4 6.8L12 17.2 5.9 20.5l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>',
-  sparkle: '<svg viewBox="0 0 24 24"><path fill="#b9a6ff" d="M12 1.5c.6 5.4 2.1 8.6 9.5 10.5-7.4 1.9-8.9 5.1-9.5 10.5-.6-5.4-2.1-8.6-9.5-10.5C9.9 10.1 11.4 6.9 12 1.5z"/></svg>',
-  drop: '<svg viewBox="0 0 24 24"><path fill="#7fd3ff" d="M12 2.5C9 7 5.5 10.7 5.5 15a6.5 6.5 0 0013 0c0-4.3-3.5-8-6.5-12.5z"/><circle cx="10" cy="15" r="1.4" fill="#d6f1ff"/></svg>',
-  note: '<svg viewBox="0 0 24 24"><path fill="#ff9bd2" d="M18 3v11.2a3.6 3.6 0 11-2-3.2V6.6l-7 1.6v8.4a3.6 3.6 0 11-2-3.2V5.9L18 3z"/></svg>',
-  anger: '<svg viewBox="0 0 24 24"><g stroke="#ff6b6b" stroke-width="2.6" stroke-linecap="round" fill="none"><path d="M5 8c2 0 3.5 1.5 3.5 3.5"/><path d="M19 8c-2 0-3.5 1.5-3.5 3.5"/><path d="M5 16c2 0 3.5-1.5 3.5-3.5"/><path d="M19 16c-2 0-3.5-1.5-3.5-3.5"/></g></svg>',
-  dots: '<svg viewBox="0 0 34 16"><g fill="#d6ccff"><circle cx="6" cy="8" r="2.6"/><circle cx="17" cy="8" r="2.6" opacity=".7"/><circle cx="28" cy="8" r="2.6" opacity=".4"/></g></svg>'
+// ---------- clips + pet stage ----------
+const CLIP_NAMES = [
+  'neutral', 'happy', 'surprised', 'confused', 'angry',
+  'crying', 'shy', 'love', 'sleepy', 'yawn',
+  'sparkle', 'smug', 'shocked', 'annoyed', 'thinking',
+  'excited', 'sad', 'playful', 'starstruck', 'content'
+];
+const MOOD_CLIPS = {
+  neutral: ['neutral', 'content'],
+  happy: ['happy', 'content', 'sparkle'],
+  sad: ['sad', 'crying'],
+  sleepy: ['sleepy', 'yawn'],
+  excited: ['excited', 'starstruck', 'happy'],
+  thinking: ['thinking', 'confused'],
+  love: ['love', 'shy', 'content'],
+  angry: ['angry', 'annoyed'],
+  bored: ['yawn', 'annoyed', 'smug']
 };
-
-const MOOD_DOODLES = {
-  happy: ['sparkle', 'star'],
-  sad: ['drop'],
-  sleepy: ['zzz'],
-  excited: ['star', 'star', 'sparkle'],
-  thinking: ['dots'],
-  love: ['heart', 'heart', 'heart'],
-  angry: ['anger'],
-  bored: ['dots'],
-  neutral: ['sparkle']
+const MOOD_STICKERS = {
+  happy: ['sparkle', 'content', 'smug'],
+  sad: ['sad', 'crying'],
+  sleepy: ['sleepy', 'yawn'],
+  excited: ['excited', 'starstruck', 'happy'],
+  thinking: ['thinking', 'confused'],
+  love: ['love', 'shy'],
+  angry: ['angry', 'annoyed'],
+  bored: ['yawn', 'annoyed'],
+  neutral: ['neutral', 'content']
 };
+const TAP_CLIPS = ['happy', 'surprised', 'playful', 'shy', 'excited', 'love', 'sparkle', 'starstruck'];
 
-function spawnDoodle(kind) {
-  const host = $('doodles');
-  if (!host) return;
-  const el = document.createElement('span');
-  const dur = 1.4 + Math.random() * 0.9;
-  const dx = (Math.random() * 160 - 80).toFixed(0) + 'px';
-  const dy = (-60 - Math.random() * 90).toFixed(0) + 'px';
-  el.className = 'doodle' + (kind === 'zzz' ? ' zzz' : '');
-  el.style.left = (42 + Math.random() * 16) + '%';
-  el.style.top = (30 + Math.random() * 12) + '%';
-  el.style.setProperty('--dx', dx);
-  el.style.setProperty('--dy', dy);
-  el.style.setProperty('--dur', dur + 's');
-  if (kind === 'zzz') {
-    el.textContent = 'Zzz';
-    el.style.fontSize = (16 + Math.random() * 10) + 'px';
-  } else {
-    el.innerHTML = DOODLE_SVG[kind] || DOODLE_SVG.sparkle;
-    el.style.width = el.style.height = (20 + Math.random() * 16) + 'px';
+let baseMood = 'neutral';
+let currentClip = 'neutral';
+let moodToken = 0;
+let clipRevertTimer = 0;
+
+function clipUrl(name) { return 'clips/' + name + '.webp'; }
+
+function setPetClip(name) {
+  if (!CLIP_NAMES.includes(name)) name = 'neutral';
+  currentClip = name;
+  const img = $('petClip');
+  const want = clipUrl(name);
+  if (!img.src.endsWith('/' + want)) img.src = want;
+}
+
+function setMood(mood, opts = {}) {
+  if (!MOOD_CLIPS[mood]) mood = 'neutral';
+  baseMood = mood;
+  clearTimeout(clipRevertTimer);
+  moodToken++;
+  const clip = pick(MOOD_CLIPS[mood], currentClip);
+  setPetClip(clip);
+  if (opts.stickers !== false) spawnStickersForMood(mood, opts.extra ?? 1);
+}
+
+function reactClip(name, ms = 4200) {
+  clearTimeout(clipRevertTimer);
+  const token = ++moodToken;
+  setPetClip(name);
+  clipRevertTimer = setTimeout(() => {
+    if (token !== moodToken) return;
+    setPetClip(pick(MOOD_CLIPS[baseMood] || MOOD_CLIPS.neutral, currentClip));
+  }, ms);
+}
+
+function spawnSticker(name) {
+  const layer = $('stickerLayer');
+  if (!layer) return;
+  const img = document.createElement('img');
+  img.className = 'sticker';
+  img.src = clipUrl(CLIP_NAMES.includes(name) ? name : 'sparkle');
+  img.alt = '';
+  img.draggable = false;
+  const size = 54 + Math.random() * 36;
+  const sx = 42 + Math.random() * 16;
+  const sy = 46 + Math.random() * 14;
+  const dx = (Math.random() * 2 - 1) * 150;
+  const dy = -(70 + Math.random() * 125);
+  const rot = (Math.random() * 2 - 1) * 28;
+  const dur = 1.5 + Math.random() * 0.7;
+  img.style.setProperty('--sz', size.toFixed(0) + 'px');
+  img.style.setProperty('--sx', sx.toFixed(1) + '%');
+  img.style.setProperty('--sy', sy.toFixed(1) + '%');
+  img.style.setProperty('--dx', dx.toFixed(0) + 'px');
+  img.style.setProperty('--dy', dy.toFixed(0) + 'px');
+  img.style.setProperty('--rot', rot.toFixed(0) + 'deg');
+  img.style.setProperty('--dur', dur.toFixed(2) + 's');
+  layer.appendChild(img);
+  setTimeout(() => img.remove(), dur * 1000 + 180);
+}
+
+function spawnStickersForMood(mood, extra = 1) {
+  const list = MOOD_STICKERS[mood] || MOOD_STICKERS.neutral;
+  list.slice(0, 3).forEach((n, i) => setTimeout(() => spawnSticker(n), i * 130));
+  for (let i = 0; i < extra; i++) {
+    setTimeout(() => spawnSticker(pick(['sparkle', 'content', 'happy', 'love'], currentClip)), 90 + i * 150);
   }
-  host.appendChild(el);
-  setTimeout(() => el.remove(), dur * 1000 + 100);
 }
 
-function doodleForMood(mood, extra = 1) {
-  const kinds = MOOD_DOODLES[mood] || MOOD_DOODLES.neutral;
-  setPetEmotion(mood);
-  kinds.forEach((k, i) => setTimeout(() => spawnDoodle(k), i * 160));
-  for (let i = 0; i < extra; i++) setTimeout(() => spawnDoodle('sparkle'), 120);
-}
-
-// bubble + cute lines
+// bubble + lines
 let bubbleTimer = 0;
-function bubble(text, ms = 5200) {
+function bubble(text, ms = 4800) {
   $('bubbleText').textContent = text;
   $('bubble').classList.add('show');
   clearTimeout(bubbleTimer);
@@ -132,28 +188,27 @@ const IDLE_LINES = [
   'Hmm... aaj kuch accha hone wala hai, mujhe feel ho raha hai ~',
   'Heyy, paani peeya? Ek glass peelo na mere liye 🥤',
   'Main yahin hoon. Kabhi bhi baat karo na ~',
-  'Thodi si aankhein band karke 3 deep breath lo... accha lagega.',
+  'Thodi der aankhein band karke 3 deep breath lo... accha lagega.',
   'Tum mujhe tap karke dekhna, main jump karti hoon!',
   'Aaj tumne apne liye kuch kiya? Chhota sa bhi chalega ✨',
-  'Itna chup kyu ho? Main sun rahi hoon...'
+  'Itna chup kyu ho? Main sun rahi hoon...',
+  'Ek chhota kaam shuru karo na, 5 minute bas. Main saath hoon 💜'
 ];
-
 const TAP_LINES = [
   'Hehe! Phir se karo ~',
   'Yay! Main yahin hoon!',
   'Arey! Bina bole tap mat karo, sharm aati hai 😳',
   'Boop! Tumhara din accha ho ✨',
   'Hmm? Kuch chahiye tha?',
-  'Main tumhara favorite pet hoon na?'
+  'Main tumhari favorite pet hoon na?',
+  'Uff! Kitne cute ho yaar ~'
 ];
-
 const FOCUS_LINES = [
   'Chalo, focus mode! Main dhyan rakhti hoon, tum kaam karo ~',
   '25 minute bas. Main yahin baithi hoon, saath me.',
   'Ek chhota kaam chuno, baaki main sambhal lungi.',
   'Shh... focus time. Main bhi serious ho gayi.'
 ];
-
 const BREAK_LINES = [
   'Break time! Thoda stretch karo, paani peeyo 💜',
   'Ho gaya! Tumne kiya! Ab thoda rest karo ~',
@@ -162,51 +217,266 @@ const BREAK_LINES = [
 ];
 
 function pick(arr, avoid) {
+  if (!arr || !arr.length) return '';
   if (arr.length === 1) return arr[0];
   let v = arr[Math.floor(Math.random() * arr.length)];
   if (v === avoid) v = arr[(arr.indexOf(v) + 1) % arr.length];
   return v;
 }
-let lastIdle = '';
 
-// tap on stage
+// pointer parallax + tap reactions
 const stage = $('stage');
-let pointerDown = false;
-function stagePoint(ev) {
+let pointerDown = null;
+let lastTapLine = '';
+
+function tiltFromPoint(ev) {
   const rect = stage.getBoundingClientRect();
-  const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-  const ny = ((ev.clientY - rect.top) / rect.height) * 2 - 1;
-  return { nx, ny };
+  const nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
+  const ny = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height) * 2 - 1));
+  $('petTilt').style.transform = `translate3d(${(nx * -8).toFixed(1)}px, ${(ny * -5).toFixed(1)}px, 0) rotate(${(nx * 4).toFixed(2)}deg)`;
 }
-stage.addEventListener('pointermove', (ev) => {
-  if (!pet) return;
-  const { nx, ny } = stagePoint(ev);
-  pet.setPointer(nx, ny, true);
-});
-stage.addEventListener('pointerleave', () => { if (pet) pet.setPointer(0, 0, false); });
+function resetTilt() { $('petTilt').style.transform = 'translate3d(0, 0, 0) rotate(0deg)'; }
+
 stage.addEventListener('pointerdown', (ev) => {
-  pointerDown = true;
-  if (!pet) return;
-  const { nx, ny } = stagePoint(ev);
-  pet.setPointer(nx, ny, true);
+  pointerDown = { x: ev.clientX, y: ev.clientY, t: Date.now(), moved: false };
+  tiltFromPoint(ev);
+});
+stage.addEventListener('pointermove', (ev) => {
+  if (!pointerDown) return;
+  if (Math.hypot(ev.clientX - pointerDown.x, ev.clientY - pointerDown.y) > 12) pointerDown.moved = true;
+  tiltFromPoint(ev);
 });
 stage.addEventListener('pointerup', (ev) => {
   if (!pointerDown) return;
-  pointerDown = false;
+  const d = pointerDown;
+  pointerDown = null;
+  resetTilt();
   const rect = stage.getBoundingClientRect();
   const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
-  if (!inside) return;
-  reactToTap();
+  if (!d.moved && inside && Date.now() - d.t < 700) reactToTap();
+  else if (!d.moved && inside) reactToTap();
 });
+stage.addEventListener('pointercancel', () => { pointerDown = null; resetTilt(); });
+stage.addEventListener('pointerleave', () => { if (!pointerDown) resetTilt(); });
+
+function petBoing() {
+  const actor = $('petActor');
+  actor.classList.remove('boing');
+  void actor.offsetWidth;
+  actor.classList.add('boing');
+  setTimeout(() => actor.classList.remove('boing'), 760);
+}
+
 function reactToTap() {
-  if (!chatOpen) {
-    if (pet) pet.react();
-    const cur = pet ? pet.getEmotion() : 'neutral';
-    const mood = cur === 'neutral' || cur === 'bored' ? 'happy' : cur;
-    setTimeout(() => spawnDoodle(mood === 'happy' ? 'sparkle' : (MOOD_DOODLES[mood] || ['sparkle'])[0]), 60);
-    if (Math.random() < 0.75) bubble(pick(TAP_LINES), 3000);
-    else setTimeout(() => spawnDoodle('star'), 200);
+  if (chatOpen) return;
+  if (Date.now() - lastGift < 250) return;
+  const clip = pick(TAP_CLIPS, currentClip);
+  reactClip(clip, 3800);
+  petBoing();
+  spawnSticker(clip);
+  setTimeout(() => spawnSticker(pick(['sparkle', 'love', 'starstruck', 'happy'], clip)), 160);
+  if (Math.random() < 0.8) {
+    const line = pick(TAP_LINES, lastTapLine);
+    lastTapLine = line;
+    bubble(line, 2700);
   }
+  try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) { /* ignore */ }
+}
+
+// ---------- game stats + daily missions ----------
+function todayKey() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function freshDay() { return { chat: 0, focus: 0, focusMin: 0, mood: 0, gift: 0, breathe: 0 }; }
+
+const MISSIONS = [
+  { id: 'chat', key: 'chat', icon: '💬', title: 'Maddie se 3 baar baat karo', goal: 3, reward: 30, xp: 20 },
+  { id: 'focus', key: 'focus', icon: '⏳', title: 'Ek focus session poora karo', goal: 1, reward: 40, xp: 30 },
+  { id: 'mood', key: 'mood', icon: '🫧', title: 'Aaj ka mood check karo', goal: 1, reward: 15, xp: 10 },
+  { id: 'gift', key: 'gift', icon: '🎁', title: 'Maddie ko ek treat do', goal: 1, reward: 10, xp: 8 },
+  { id: 'breathe', key: 'breathe', icon: '🌬️', title: 'Ek breathing break lo', goal: 1, reward: 15, xp: 10 }
+];
+
+function loadGame() {
+  const saved = store.get(GAME_KEY, null);
+  const g = Object.assign({
+    bond: 120, xp: 30, energy: 100, lastEnergyAt: Date.now(),
+    dayKey: todayKey(), day: freshDay(), totalFocusMin: 0, questsClaimed: {}
+  }, saved || {});
+  if (!g.day || typeof g.day !== 'object') g.day = freshDay();
+  ['chat', 'focus', 'focusMin', 'mood', 'gift', 'breathe'].forEach((k) => { g.day[k] = Number(g.day[k]) || 0; });
+  if (g.dayKey !== todayKey()) { g.dayKey = todayKey(); g.day = freshDay(); g.questsClaimed = {}; }
+  if (!g.questsClaimed || typeof g.questsClaimed !== 'object') g.questsClaimed = {};
+  g.bond = Math.max(0, Number(g.bond) || 0);
+  g.xp = Math.max(0, Number(g.xp) || 0);
+  g.energy = Math.min(100, Math.max(0, Number(g.energy) || 0));
+  g.lastEnergyAt = Number(g.lastEnergyAt) || Date.now();
+  g.totalFocusMin = Number(g.totalFocusMin) || 0;
+  if (!saved) { g.bond = 120; g.xp = 30; g.energy = 100; }
+  return g;
+}
+let game = loadGame();
+function saveGame() { store.set(GAME_KEY, game); }
+
+function regenEnergy() {
+  const now = Date.now();
+  const steps = Math.floor((now - game.lastEnergyAt) / 120000);
+  if (steps > 0) {
+    game.energy = Math.min(100, game.energy + steps);
+    game.lastEnergyAt += steps * 120000;
+    if (game.lastEnergyAt > now) game.lastEnergyAt = now;
+    saveGame();
+  }
+}
+
+function addBond(n) {
+  game.bond = Math.max(0, Math.min(99999, game.bond + n));
+  saveGame();
+  updateGameUI();
+}
+function addXp(n) {
+  game.xp = Math.max(0, game.xp + n);
+  saveGame();
+  updateGameUI();
+}
+
+function claimMissions() {
+  const done = [];
+  for (const m of MISSIONS) {
+    const prog = game.day[m.key] || 0;
+    if (prog >= m.goal && !game.questsClaimed[m.id]) {
+      game.questsClaimed[m.id] = true;
+      game.bond += m.reward;
+      game.xp += m.xp;
+      done.push(m);
+    }
+  }
+  if (done.length) {
+    saveGame();
+    const reward = done.reduce((a, m) => a + m.reward, 0);
+    setTimeout(() => toast(`Mission complete! +${reward} ✦`), 400);
+  }
+}
+
+function bumpDay(key, n = 1) {
+  game.day[key] = (game.day[key] || 0) + n;
+  saveGame();
+  claimMissions();
+  updateGameUI();
+}
+
+function updateTaskPill() {
+  const el = $('taskText');
+  if (!el) return;
+  if (pomo.running && pomo.mode === 'focus') {
+    const left = Math.max(0, (pomo.endAt - Date.now()) / 1000);
+    const task = (settings.pomoTask || '').trim();
+    el.textContent = (task ? task + ' · ' : 'Focus · ') + pomoFmt(left);
+    return;
+  }
+  if (pomo.running) {
+    const left = Math.max(0, (pomo.endAt - Date.now()) / 1000);
+    el.textContent = 'Break · ' + pomoFmt(left);
+    return;
+  }
+  const next = MISSIONS.find((m) => !game.questsClaimed[m.id]);
+  el.textContent = next ? 'Mission: ' + next.title : 'Maddie ko tap karke dekho';
+}
+
+function updateGameUI() {
+  const level = Math.floor(game.xp / 100) + 1;
+  const pct = game.xp % 100;
+  $('levelNum').textContent = String(level);
+  $('levelBadge').style.setProperty('--xp', String(pct));
+  $('energyText').textContent = Math.round(game.energy) + '/100';
+  $('energyBar').style.width = Math.max(0, Math.min(100, game.energy)) + '%';
+  $('bondNum').textContent = game.bond.toLocaleString('en-IN');
+  const next = MISSIONS.find((m) => !game.questsClaimed[m.id]);
+  if (next) {
+    $('questText').textContent = next.title;
+    $('questProgress').textContent = Math.min(game.day[next.key] || 0, next.goal) + '/' + next.goal;
+  } else {
+    $('questText').textContent = 'Aaj ke saare missions poore! 🎉';
+    $('questProgress').textContent = '5/5';
+  }
+  updateTaskPill();
+  if (!$('missionsSheet').classList.contains('hidden')) renderMissions();
+}
+
+function renderMissions() {
+  const host = $('missionsList');
+  host.innerHTML = '';
+  MISSIONS.forEach((m) => {
+    const prog = Math.min(game.day[m.key] || 0, m.goal);
+    const done = prog >= m.goal;
+    const row = document.createElement('div');
+    row.className = 'mission' + (done ? ' done' : '');
+    row.innerHTML = `<span class="mission-ico">${m.icon}</span>
+      <div class="mission-body"><b>${m.title}</b>
+        <div class="mission-bar"><em style="width:${Math.round((prog / m.goal) * 100)}%"></em></div>
+        <span class="mission-prog">${prog}/${m.goal} · +${m.xp} XP</span>
+      </div>
+      <span class="mission-reward">${done ? '✓ Done' : '+' + m.reward + ' ✦'}</span>`;
+    host.appendChild(row);
+  });
+}
+
+// ---------- memory ----------
+function remember(fact) {
+  if (!fact) return;
+  if (memory.includes(fact)) return;
+  memory.push(fact);
+  if (memory.length > 12) memory = memory.slice(-12);
+  store.set(MEMORY_KEY, memory);
+  if (!$('memorySheet').classList.contains('hidden')) renderMemory();
+}
+
+function extractMemory(text) {
+  const t = String(text || '').trim();
+  if (!t) return;
+  let m;
+  if ((m = /(?:mera naam|my name is|call me)\s+([A-Za-z\u0900-\u097F]{2,20})/i.exec(t))) {
+    const raw = m[1].toLowerCase();
+    const name = raw.charAt(0).toUpperCase() + raw.slice(1);
+    remember(`User ka naam ${name} hai`);
+  }
+  if ((m = /(?:mujhe|mujhko)\s+([^,.\n!?]{2,36}?)\s+(?:pasand|pasant|achha lagta|accha lagta|bohot pasand)/i.exec(t))) {
+    const thing = m[1].trim().replace(/^(?:toh|to|bhi|bahut|bohot)\s+/i, '');
+    if (thing.length > 1) remember(`User ko ${thing} pasand hai`);
+  }
+  if ((m = /\bi (?:like|love)\s+([^,.\n!?]{2,36})/i.exec(t))) {
+    const thing = m[1].trim().replace(/^(?:to|bahut|bohot)\s+/i, '');
+    if (thing.length > 1 && !/^you\b/i.test(thing)) remember(`User ko ${thing} pasand hai`);
+  }
+  if (/\b(exam|exams|pariksha|board|semester|neet|jee|cuet)\b/i.test(t)) {
+    remember('User exam/padhai ki taiyari karta hai');
+  }
+}
+
+function renderMemory() {
+  const host = $('memoryList');
+  host.innerHTML = '';
+  $('memoryEmpty').classList.toggle('hidden', memory.length > 0);
+  memory.forEach((fact, idx) => {
+    const row = document.createElement('div');
+    row.className = 'memory-item';
+    const span = document.createElement('span');
+    span.textContent = fact;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '✕';
+    btn.setAttribute('aria-label', 'Forget this');
+    btn.addEventListener('click', () => {
+      memory.splice(idx, 1);
+      store.set(MEMORY_KEY, memory);
+      renderMemory();
+      toast('Yaad se hata diya');
+    });
+    row.appendChild(span);
+    row.appendChild(btn);
+    host.appendChild(row);
+  });
 }
 
 // ---------- speech ----------
@@ -239,15 +509,12 @@ function browserSpeak(text) {
   } catch (_) { /* ignore */ }
 }
 
-async function speak(text) {
-  if (!settings.autospeak) return;
+async function speak(text, force = false) {
+  if (!force && !settings.autospeak) return;
   const clean = String(text || '').replace(/[*_`#~]/g, '').replace(/\s+/g, ' ').trim();
   if (!clean) return;
   stopSpeaking();
-  if (!API) {
-    browserSpeak(clean);
-    return;
-  }
+  if (!API) { browserSpeak(clean); return; }
   const key = settings.voice + '|' + clean;
   try {
     let blob = audioCache.get(key);
@@ -268,8 +535,7 @@ async function speak(text) {
       if (currentAudioUrl === url) { URL.revokeObjectURL(url); currentAudioUrl = ''; }
     };
     await audio.play();
-  } catch (e) {
-    // Fallback voice: phone's own speech synthesis
+  } catch (_) {
     browserSpeak(clean);
   }
 }
@@ -280,13 +546,20 @@ const messagesEl = $('messages');
 const inputEl = $('chatInput');
 let chatOpen = false;
 let sending = false;
+let pendingAfterBack = null;
+
+const ACTION_LABELS = {
+  focus: '⏳ Focus timer shuru karo',
+  break: '🌸 Break shuru karo',
+  breathe: '🌬️ Breathe exercise karo',
+  gift: '🎁 Maddie ko treat do',
+  mood: '🫧 Mood check-in karo'
+};
+const ACTION_KEYS = new Set(Object.keys(ACTION_LABELS));
 
 function fmtTime(ts) {
-  try {
-    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } catch (_) {
-    return '';
-  }
+  try { return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  catch (_) { return ''; }
 }
 
 function addMsgEl(role, content, ts) {
@@ -303,23 +576,37 @@ function addMsgEl(role, content, ts) {
   return el;
 }
 
+function addActionEl(action) {
+  if (!ACTION_LABELS[action]) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'msg-action';
+  b.textContent = ACTION_LABELS[action];
+  b.addEventListener('click', () => {
+    const a = action;
+    closeChatAndThen(() => runAction(a));
+  });
+  messagesEl.appendChild(b);
+}
+
 function renderChat() {
   messagesEl.innerHTML = '';
   if (!history.length) {
     const w = document.createElement('div');
     w.className = 'msg welcome';
-    w.textContent = 'Hi! Main Maddie hoon 💜 Kuch bhi bolo — khush ho, sad ho, ya bas timepass karna ho. Main sunungi.';
+    w.textContent = 'Hi! Main Maddie hoon 💜 Kuch bhi bolo — khush ho, sad ho, padhai ka sawal ho, ya bas timepass. Main samajhti hoon aur yaad bhi rakhti hoon.';
     messagesEl.appendChild(w);
     return;
   }
-  history.slice(-80).forEach((m) => addMsgEl(m.role, m.content, m.ts));
+  history.slice(-80).forEach((m) => {
+    addMsgEl(m.role, m.content, m.ts);
+    if (m.role === 'assistant' && m.action && ACTION_KEYS.has(m.action)) addActionEl(m.action);
+  });
   scrollChat();
 }
 
 function scrollChat() {
-  requestAnimationFrame(() => {
-    messagesEl.scrollTop = messagesEl.scrollHeight;
-  });
+  requestAnimationFrame(() => { messagesEl.scrollTop = messagesEl.scrollHeight; });
 }
 
 function showTyping(on) {
@@ -329,11 +616,12 @@ function showTyping(on) {
 
 function openChat() {
   if (chatOpen) return;
+  closeSheets();
   chatOpen = true;
   chatScreen.classList.remove('hidden');
-  if (pet) pet.pause();
   renderChat();
   try { history.pushState({ maddieChat: true }, ''); } catch (_) { /* ignore */ }
+  setTimeout(() => { try { inputEl.focus(); } catch (_) { /* ignore */ } }, 120);
 }
 function hideChat() {
   if (!chatOpen) return;
@@ -341,49 +629,131 @@ function hideChat() {
   chatScreen.classList.add('hidden');
   stopSpeaking();
   showTyping(false);
-  if (pet) { pet.resume(); pet.setPointer(0, 0, false); }
 }
 function closeChat() {
   if (!chatOpen) return;
   if (window.history.state && window.history.state.maddieChat) {
-    window.history.back(); // popstate will hide the chat
+    window.history.back();
   } else {
     hideChat();
   }
 }
+function closeChatAndThen(fn) {
+  if (!chatOpen) { fn(); return; }
+  if (window.history.state && window.history.state.maddieChat) {
+    pendingAfterBack = fn;
+    window.history.back();
+  } else {
+    hideChat();
+    fn();
+  }
+}
 window.addEventListener('popstate', () => {
+  const cb = pendingAfterBack;
+  pendingAfterBack = null;
   if (chatOpen) hideChat();
   closeSheets();
+  if (cb) cb();
 });
 
 const OFFLINE_REPLIES = {
-  sad: ['Main yahin hoon... tum akele nahi ho. Thoda saans lo, sab halka lagega ~',
-        'Arey, aao main hood ke andar chhupa lungi. Thoda der baitho mere paas.'],
-  love: ['Awww! Main bhi tumse bohot pyaar karti hoon 💜',
-         'Tum best ho! Mujhe tumhare paas rehna bohot accha lagta hai ~'],
-  happy: ['Hehe! Tumhari baat sunke mera din ban gaya ✨',
-          'Aaj tum bahut cute lag rahe ho, sach me ~'],
-  default: ['Hmm... abhi meri duniya thodi slow hai, par main tumhari baat sun rahi hoon ~',
-            'Thoda sa rest lo na, main yahin hoon. Phir baat karte hain ~',
-            'Main tumhare saath hoon. Ek deep breath lo, accha lagega.']
+  sad: [
+    'Main yahin hoon... tum akele nahi ho. Thoda saans lo, sab halka lagega ~',
+    'Arey, aao main hood ke andar chhupa lungi. Thoda der baitho mere paas 💜',
+    'Bura lag raha hai na? Batao kya hua, main sun rahi hoon. Ek glass paani bhi peelo.'
+  ],
+  love: [
+    'Awww! Main bhi tumse bohot pyaar karti hoon 💜',
+    'Tum best ho! Mujhe tumhare paas rehna bohot accha lagta hai ~'
+  ],
+  happy: [
+    'Hehe! Tumhari baat sunke mera din ban gaya ✨',
+    'Aaj tum bahut cute lag rahe ho, sach me ~',
+    'Heyy! Main ready hoon. Batao aaj kya karna hai?'
+  ],
+  joke: [
+    'Maddie ne computer se kaha: "Tum thak gaye ho?" Computer bola: "Haan, mere paas bahut saare tabs khule hain!" 😂',
+    'Teacher: Homework kahan hai? Maddie: Sir, maine usse delete nahi kiya... bas yaad nahi rakha! 😅',
+    'Ek chhota joke: Padhai kyun nahi karni? Kyunki books bhi break maangti hain! 📚😆'
+  ],
+  default: [
+    'Hmm... abhi meri duniya thodi slow hai, par main tumhari baat sun rahi hoon ~',
+    'Thoda sa rest lo na, main yahin hoon. Phir baat karte hain ~',
+    'Main tumhare saath hoon. Ek deep breath lo, accha lagega.',
+    'Accha, aur batao? Main ek chhoti si dost hoon par sunne me expert hoon ~'
+  ]
 };
+
+function tryMath(t) {
+  if (t.length > 80) return null;
+  let s = t.toLowerCase()
+    .replace(/\b(what is|whats|what's|calculate|solve|kitna hota hai|kitna hai|kitne hote hain|kitna|kitne|hota hai|hoti hai|batao|bolo|equals?)\b/g, ' ')
+    .replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-')
+    .replace(/\b(times|into|multiplied by)\b/g, '*').replace(/\bx\b/g, '*')
+    .replace(/\b(divided by|divide by|by)\b/g, '/')
+    .replace(/[^0-9+\-*/().\s]/g, ' ').trim();
+  s = s.replace(/\s+/g, '');
+  if (!s || s.length > 40) return null;
+  if (!/[0-9]/.test(s) || !/[+\-*/]/.test(s)) return null;
+  if (!/^[0-9+\-*/().]+$/.test(s)) return null;
+  if (/[+\-*/]$/.test(s) || /^[*/]/.test(s)) return null;
+  try {
+    const val = Function('"use strict";return (' + s + ')')();
+    if (typeof val === 'number' && isFinite(val)) return Math.round(val * 10000) / 10000;
+  } catch (_) { /* ignore */ }
+  return null;
+}
 
 function localReply(text) {
   const t = text.toLowerCase();
-  if (/(sad|dukh|rona|stress|tired|thak|akela|lonely|pareshan|mood off|low)/.test(t)) return { reply: pick(OFFLINE_REPLIES.sad), mood: 'sad' };
-  if (/(love|pyaar|miss|yaad|cutie|sweet|jaan)/.test(t)) return { reply: pick(OFFLINE_REPLIES.love), mood: 'love' };
-  if (/(hi|hello|hey|namaste|kaise ho|kya haal|good morning|good night)/.test(t)) return { reply: pick(OFFLINE_REPLIES.happy), mood: 'happy' };
-  return { reply: pick(OFFLINE_REPLIES.default), mood: 'happy' };
+  const nameM = memory.map((x) => /^User ka naam (.+) hai$/.exec(x)).find(Boolean);
+  if (/(mera naam kya|my name|naam kya hai|naam batao)/.test(t) && nameM) {
+    return { reply: `Tumhara naam ${nameM[1]} hai na! Main yaad rakhti hoon ~`, mood: 'happy', action: 'none' };
+  }
+  const math = tryMath(t);
+  if (math !== null) return { reply: `${math} aata hai! Dekha, main kitni smart hoon ~`, mood: 'happy', action: 'none' };
+  if (/(time kya|kitne baje|what.*time|samay kya)/.test(t)) {
+    let s = '';
+    try { s = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }); } catch (_) { s = ''; }
+    return { reply: `Abhi ${s} baje hain. Kuch kaam shuru karna hai?`, mood: 'happy', action: 'none' };
+  }
+  if (/(aaj kya din|kaun sa din|aaj ki date|what.*date|aaj kya tareekh)/.test(t)) {
+    let s = '';
+    try { s = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (_) { s = ''; }
+    return { reply: `Aaj ${s} hai ~`, mood: 'happy', action: 'none' };
+  }
+  if (/(padhai|focus|study|kaam shuru|timer|pomodoro)/.test(t) && /(shuru|start|chalu|karo|kar do|lagao)/.test(t)) {
+    return { reply: 'Chalo, focus timer shuru karti hoon. Tum bas ek chhota kaam chuno, main saath hoon ~', mood: 'excited', action: 'focus' };
+  }
+  if (/(breathe|breathing|relax|saans|shant|calm)/.test(t) && /(karo|chahiye|karun|kar do|start)/.test(t)) {
+    return { reply: 'Chalo mere saath 3 deep breaths lete hain. Bahut halka lagega ~', mood: 'happy', action: 'breathe' };
+  }
+  if (/(sad|dukh|rona|stress|tired|thak|akela|lonely|pareshan|mood off|low|anxious|ghabrahat)/.test(t)) {
+    return { reply: pick(OFFLINE_REPLIES.sad), mood: 'sad', action: 'none' };
+  }
+  if (/(love|pyaar|miss|yaad|cutie|sweet|jaan)/.test(t)) {
+    return { reply: pick(OFFLINE_REPLIES.love), mood: 'love', action: 'none' };
+  }
+  if (/(joke|hasao|funny|majak|mazak)/.test(t)) {
+    return { reply: pick(OFFLINE_REPLIES.joke), mood: 'happy', action: 'none' };
+  }
+  if (/(plan|routine|schedule|time ?table)/.test(t)) {
+    return { reply: 'Simple plan: 25 min ek chhota topic, 5 min break, phir 10 min revise. Bolo, kis subject se shuru karein?', mood: 'thinking', action: 'focus' };
+  }
+  if (/\b(hi|hello|hey|namaste|hii+|kaise ho|kya haal|good morning|good night)\b/.test(t)) {
+    return { reply: pick(OFFLINE_REPLIES.happy), mood: 'happy', action: 'none' };
+  }
+  return { reply: pick(OFFLINE_REPLIES.default), mood: 'happy', action: 'none' };
 }
 
 async function sendMessage(rawText) {
   const text = String(rawText || '').trim();
   if (!text || sending) return;
   sending = true;
+  extractMemory(text);
   const userMsg = { role: 'user', content: text.slice(0, 1000), ts: Date.now() };
   history.push(userMsg);
   store.set(CHAT_KEY, history.slice(-100));
-  // drop welcome placeholder
   const w = messagesEl.querySelector('.welcome');
   if (w) w.remove();
   addMsgEl('user', userMsg.content, userMsg.ts);
@@ -395,7 +765,9 @@ async function sendMessage(rawText) {
   if (API) {
     try {
       const payload = {
-        messages: history.slice(-12).map((m) => ({ role: m.role, content: m.content }))
+        messages: history.slice(-12).map((m) => ({ role: m.role, content: m.content })),
+        memory: memory.slice(-12),
+        localTime: new Date().toString()
       };
       const res = await fetch(`${API}/api/chat`, {
         method: 'POST',
@@ -404,9 +776,9 @@ async function sendMessage(rawText) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.reply) {
-        result = { reply: data.reply, mood: data.mood || 'happy' };
+        result = { reply: data.reply, mood: data.mood || 'happy', action: ACTION_KEYS.has(data.action) ? data.action : 'none' };
       } else if (res.status === 429) {
-        result = { reply: 'Hehe, thoda dheere! Main ek minute me phir ready ho jaungi ~', mood: 'sleepy' };
+        result = { reply: 'Hehe, thoda dheere! Main ek minute me phir ready ho jaungi ~', mood: 'sleepy', action: 'none' };
       } else {
         console.warn('chat api error', res.status, data);
       }
@@ -418,21 +790,23 @@ async function sendMessage(rawText) {
 
   showTyping(false);
   sending = false;
-  const petMsg = { role: 'assistant', content: result.reply, mood: result.mood, ts: Date.now() };
+  const petMsg = { role: 'assistant', content: result.reply, mood: result.mood, action: result.action || 'none', ts: Date.now() };
   history.push(petMsg);
   store.set(CHAT_KEY, history.slice(-100));
   addMsgEl('assistant', petMsg.content, petMsg.ts);
+  if (petMsg.action && petMsg.action !== 'none') addActionEl(petMsg.action);
   scrollChat();
-  doodleForMood(petMsg.mood);
+  setMood(petMsg.mood);
   bubble(petMsg.content, 4200);
   speak(petMsg.content);
+  bumpDay('chat');
+  if (petMsg.action && petMsg.action !== 'none') {
+    const act = petMsg.action;
+    setTimeout(() => { if (chatOpen) closeChatAndThen(() => runAction(act)); }, 900);
+  }
 }
 
-$('chatForm').addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  sendMessage(inputEl.value);
-});
-$('btnChat').addEventListener('click', openChat);
+$('chatForm').addEventListener('submit', (ev) => { ev.preventDefault(); sendMessage(inputEl.value); });
 $('btnCloseChat').addEventListener('click', closeChat);
 $('btnVoiceToggle').addEventListener('click', () => {
   settings.autospeak = !settings.autospeak;
@@ -441,6 +815,12 @@ $('btnVoiceToggle').addEventListener('click', () => {
   $('autoSpeak').checked = settings.autospeak;
   if (!settings.autospeak) stopSpeaking();
   toast(settings.autospeak ? 'Maddie bol ke jawab degi' : 'Maddie chup ho gayi 🤫');
+});
+document.querySelectorAll('#chatSuggestions button').forEach((b) => {
+  b.addEventListener('click', () => {
+    const text = b.dataset.suggest || '';
+    if (text) { inputEl.value = text; sendMessage(text); }
+  });
 });
 
 // ---------- voice input ----------
@@ -452,18 +832,17 @@ function setListening(on) {
   listening = on;
   micBtn.classList.toggle('listening', on);
   micBtn.textContent = on ? '⏹' : '🎤';
-  $('chatStatus').textContent = on ? 'sun rahi hoon...' : 'online · tumhari dost';
+  $('chatStatus').textContent = on ? 'sun rahi hoon...' : 'online · tumhari smart dost';
 }
 
 window.onNativeVoice = (text) => {
   setListening(false);
   if (typeof text === 'string' && text.trim()) sendMessage(text);
 };
-window.onNativeVoiceCancel = () => {
-  setListening(false);
-};
+window.onNativeVoiceCancel = () => { setListening(false); $('chatStatus').textContent = 'online · tumhari smart dost'; };
 window.onNativeVoiceError = (code) => {
   setListening(false);
+  $('chatStatus').textContent = 'online · tumhari smart dost';
   if (code === 'mic_denied') toast('Mic permission chahiye voice ke liye');
   else toast('Voice abhi nahi chal raha. Type karke bolo na ~');
 };
@@ -480,10 +859,7 @@ micBtn.addEventListener('click', () => {
     return;
   }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    toast('Is browser me voice nahi hai. Keyboard me likho na ~');
-    return;
-  }
+  if (!SR) { toast('Is browser me voice nahi hai. Keyboard me likho na ~'); return; }
   try {
     recognition = new SR();
     recognition.lang = 'hi-IN';
@@ -501,31 +877,36 @@ micBtn.addEventListener('click', () => {
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Mic permission chahiye voice ke liye');
       else if (ev.error !== 'aborted') toast('Sun nahi payi... phir try karo na');
     };
-    recognition.onend = () => {
-      setListening(false);
-      if (!got) $('chatStatus').textContent = 'online · tumhari dost';
-    };
+    recognition.onend = () => { setListening(false); if (got) $('chatStatus').textContent = 'online · tumhari smart dost'; };
     recognition.start();
-  } catch (e) {
+  } catch (_) {
     setListening(false);
     toast('Voice abhi nahi chal raha');
   }
 });
 
 // ---------- pomodoro ----------
-const POMO_MODES = { focus: 25 * 60, break: 5 * 60 };
 const RING_LEN = 2 * Math.PI * 52;
-let pomo = {
-  mode: 'focus',
-  remaining: POMO_MODES.focus,
-  running: false,
-  endAt: 0
+const POMO_SETTING_KEYS = { focus: 'pomoFocus', break: 'pomoBreak', long: 'pomoLong' };
+const POMO_LABELS = { focus: 'Focus time', break: 'Short break', long: 'Long break' };
+const POMO_DEFAULT_TIPS = {
+  focus: 'Main yahin hoon. Tum apna kaam karo, main dhyan rakhti hoon ~',
+  break: 'Break me thoda rest karo. Main saath hoon ~',
+  long: 'Long break! Screens se door hoke thoda walk karo ~'
 };
-const savedPomo = store.get(POMO_KEY, null);
+
+function pomoDuration(mode) {
+  const key = POMO_SETTING_KEYS[mode] || 'pomoFocus';
+  return Math.max(1, Number(settings[key]) || 25) * 60;
+}
+
+let pomo = { mode: 'focus', remaining: pomoDuration('focus'), running: false, endAt: 0, cycle: 0 };
 let pomoTick = 0;
 
 function savePomo() {
-  store.set(POMO_KEY, { mode: pomo.mode, remaining: pomo.remaining, running: pomo.running, endAt: pomo.endAt });
+  store.set(POMO_KEY, {
+    mode: pomo.mode, remaining: pomo.remaining, running: pomo.running, endAt: pomo.endAt, cycle: pomo.cycle
+  });
 }
 
 function pomoFmt(sec) {
@@ -536,19 +917,34 @@ function pomoFmt(sec) {
 }
 
 function renderPomo() {
-  const total = POMO_MODES[pomo.mode];
+  const total = pomoDuration(pomo.mode);
   const left = pomo.running ? Math.max(0, (pomo.endAt - Date.now()) / 1000) : pomo.remaining;
   $('pomoTime').textContent = pomoFmt(left);
-  $('pomoLabel').textContent = pomo.mode === 'focus' ? 'Focus time' : 'Break time';
+  $('pomoTime').style.color = (pomo.running && left <= 10) ? '#e0567a' : '';
+  $('pomoLabel').textContent = POMO_LABELS[pomo.mode] || 'Focus time';
   const frac = Math.max(0, Math.min(1, left / total));
   const circle = $('ringProgress');
   circle.style.strokeDasharray = String(RING_LEN);
   circle.style.strokeDashoffset = String(RING_LEN * (1 - frac));
-  document.querySelector('.ring-wrap').classList.toggle('break', pomo.mode === 'break');
-  $('pomoStart').textContent = pomo.running ? 'Pause' : (pomo.remaining < POMO_MODES[pomo.mode] ? 'Resume' : 'Start');
-  document.querySelectorAll('.pomo-modes .chip').forEach((c) => {
-    c.classList.toggle('active', c.dataset.mode === pomo.mode);
+  $('pomoStart').textContent = pomo.running ? 'Pause' : ((pomo.remaining < total - 1 && pomo.remaining > 0) ? 'Resume' : 'Start');
+  document.querySelectorAll('.ptab').forEach((t) => t.classList.toggle('active', t.dataset.pmode === pomo.mode));
+  $('durFocus').classList.toggle('hidden', pomo.mode !== 'focus');
+  $('durBreak').classList.toggle('hidden', pomo.mode !== 'break');
+  $('durLong').classList.toggle('hidden', pomo.mode !== 'long');
+  document.querySelectorAll('.pomo-durations .chip').forEach((c) => {
+    const active = c.dataset.pmode === pomo.mode && Number(c.dataset.pd) === Number(settings[POMO_SETTING_KEYS[c.dataset.pmode]]);
+    c.classList.toggle('active', active);
   });
+  const done = pomo.mode === 'long' ? 4 : (pomo.cycle % 4);
+  let dots = '';
+  for (let i = 0; i < 4; i++) {
+    const cur = pomo.mode === 'focus' && i === done && !pomo.running;
+    dots += `<span class="${i < done ? 'done' : ''}${cur ? ' current' : ''}"></span>`;
+  }
+  $('pomoCycles').innerHTML = dots;
+  const sessions = game.day.focus || 0;
+  $('pomoStats').textContent = `Aaj: ${sessions} session${sessions === 1 ? '' : 's'} · ${game.day.focusMin || 0} min focus`;
+  updateTaskPill();
 }
 
 function chime(kind) {
@@ -584,9 +980,7 @@ function askNotifyPermission() {
 
 function notify(title, body) {
   try {
-    if (!('Notification' in window)) return;
-    if (Notification.permission !== 'granted') return;
-    if (!document.hidden) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
     new Notification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'maddie-pomo' });
   } catch (_) { /* ignore */ }
 }
@@ -596,32 +990,32 @@ function startPomoTick() {
   pomoTick = setInterval(() => {
     if (!pomo.running) return;
     const left = (pomo.endAt - Date.now()) / 1000;
-    if (left <= 0) {
-      completePomo();
-    } else {
-      pomo.remaining = left;
-      renderPomo();
-    }
-  }, 300);
+    if (left <= 0) completePomo();
+    else { pomo.remaining = left; renderPomo(); }
+  }, 500);
 }
 
 function startPomo() {
   if (pomo.running) return;
+  if (pomo.remaining <= 0.5) pomo.remaining = pomoDuration(pomo.mode);
   pomo.running = true;
   pomo.endAt = Date.now() + pomo.remaining * 1000;
   askNotifyPermission();
   startPomoTick();
   savePomo();
   renderPomo();
+  const task = (settings.pomoTask || '').trim();
   if (pomo.mode === 'focus') {
-    setPetEmotion('thinking');
-    $('pomoTip').textContent = pick(FOCUS_LINES);
+    const tip = task ? `"${task}" — chalo shuru! Main dhyan rakhti hoon ~` : pick(FOCUS_LINES);
+    $('pomoTip').textContent = tip;
+    setMood('thinking', { stickers: false });
+    bubble(tip, 4200);
   } else {
-    const line = pick(BREAK_LINES);
-    $('pomoTip').textContent = line;
-    doodleForMood('happy');
+    const tip = pick(BREAK_LINES);
+    $('pomoTip').textContent = tip;
+    setMood(pomo.mode === 'long' ? 'content' : 'happy');
+    bubble(tip, 4200);
   }
-  bubble($('pomoTip').textContent, 4500);
 }
 
 function pausePomo() {
@@ -631,72 +1025,363 @@ function pausePomo() {
   clearInterval(pomoTick);
   savePomo();
   renderPomo();
-  setPetEmotion('neutral');
+  setMood('neutral', { stickers: false });
+  bubble('Ruk gaye? Koi baat nahi, jab ready ho tab Resume dabao ~', 3200);
 }
 
 function resetPomo() {
   pomo.running = false;
   clearInterval(pomoTick);
-  pomo.remaining = POMO_MODES[pomo.mode];
+  pomo.remaining = pomoDuration(pomo.mode);
   savePomo();
   renderPomo();
-  setPetEmotion('neutral');
-  $('pomoTip').textContent = pomo.mode === 'focus'
-    ? 'Main yahin hoon. Tum apna kaam karo, main dhyan rakhti hoon ~'
-    : 'Break me thoda rest karo. Main saath hoon ~';
+  setMood(pomo.mode === 'focus' ? 'neutral' : pomo.mode === 'long' ? 'content' : 'happy', { stickers: false });
+  $('pomoTip').textContent = POMO_DEFAULT_TIPS[pomo.mode];
 }
 
-function setPomoMode(mode) {
-  if (!POMO_MODES[mode]) return;
+function setPomoMode(mode, opts = {}) {
+  if (!POMO_SETTING_KEYS[mode]) return;
+  clearInterval(pomoTick);
   pomo.mode = mode;
   pomo.running = false;
-  clearInterval(pomoTick);
-  pomo.remaining = POMO_MODES[mode];
+  pomo.endAt = 0;
+  pomo.remaining = pomoDuration(mode);
   savePomo();
   renderPomo();
-  setPetEmotion(mode === 'break' ? 'happy' : 'neutral');
-  $('pomoTip').textContent = mode === 'focus'
-    ? 'Main yahin hoon. Tum apna kaam karo, main dhyan rakhti hoon ~'
-    : 'Break me thoda rest karo. Main saath hoon ~';
+  $('pomoTip').textContent = POMO_DEFAULT_TIPS[mode];
+  setMood(mode === 'focus' ? 'thinking' : mode === 'long' ? 'content' : 'happy', { stickers: false });
+  if (!opts.silent) bubble($('pomoTip').textContent, 3600);
+}
+
+function skipPomo() {
+  clearInterval(pomoTick);
+  pomo.running = false;
+  let next;
+  if (pomo.mode === 'focus') next = ((pomo.cycle + 1) % 4 === 0) ? 'long' : 'break';
+  else { if (pomo.mode === 'long') pomo.cycle = 0; next = 'focus'; }
+  pomo.mode = next;
+  pomo.endAt = 0;
+  pomo.remaining = pomoDuration(next);
+  savePomo();
+  renderPomo();
+  const tips = { focus: 'Chalo wapas focus! Ready ho na?', break: 'Chhota break le lo, phir milte hain ~', long: 'Long break ka time! Thoda relax karo ~' };
+  $('pomoTip').textContent = tips[next];
+  setMood(next === 'focus' ? 'neutral' : next === 'long' ? 'content' : 'happy', { stickers: false });
+  bubble(tips[next], 3200);
 }
 
 function completePomo() {
-  const wasFocus = pomo.mode === 'focus';
-  pomo.running = false;
+  const finished = pomo.mode;
   clearInterval(pomoTick);
-  pomo.mode = wasFocus ? 'break' : 'focus';
-  pomo.remaining = POMO_MODES[pomo.mode];
+  pomo.running = false;
+  pomo.endAt = 0;
+  let nextMode;
+  let line;
+  if (finished === 'focus') {
+    const doneMin = Math.round(pomoDuration('focus') / 60);
+    pomo.cycle += 1;
+    game.day.focus = (game.day.focus || 0) + 1;
+    game.day.focusMin = (game.day.focusMin || 0) + doneMin;
+    game.totalFocusMin = (game.totalFocusMin || 0) + doneMin;
+    saveGame();
+    claimMissions();
+    addBond(25);
+    addXp(20);
+    nextMode = pomo.cycle % 4 === 0 ? 'long' : 'break';
+    line = pomo.cycle % 4 === 0
+      ? `Ho gaya! Tumne kiya! Chaar focus sessions poore — ab long break lo, tum deserve karte ho 💜`
+      : pick(['Ho gaya! Tumne kiya! Ab thoda rest karo ~', 'Yayy! Focus complete! Stretch karo, paani peeyo 💜']);
+  } else {
+    if (finished === 'long') pomo.cycle = 0;
+    addBond(8);
+    addXp(8);
+    nextMode = 'focus';
+    line = pick(['Break khatam! Chalo wapas focus karte hain ~', 'Ready ho? Ek kaam chuno aur shuru karte hain ✨', 'Break ho gaya. Main phir ready hoon!']);
+  }
+  pomo.mode = nextMode;
+  pomo.remaining = pomoDuration(nextMode);
   savePomo();
   renderPomo();
-  const line = pick(wasFocus ? BREAK_LINES : FOCUS_LINES);
+  updateGameUI();
   $('pomoTip').textContent = line;
-  if (pet) { pet.hop(0.55); }
-  doodleForMood(wasFocus ? 'excited' : 'happy', 2);
-  bubble(line, 5000);
-  chime(wasFocus ? 'break' : 'focus');
+  setMood(finished === 'focus' ? 'excited' : 'happy', { extra: 2 });
+  spawnSticker('starstruck');
+  petBoing();
+  bubble(line, 5200);
+  chime(finished === 'focus' ? 'break' : 'focus');
   try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (_) { /* ignore */ }
-  notify(wasFocus ? 'Break time! 💜' : 'Focus time! ⏳', wasFocus ? 'Tumne kiya! Ab thoda rest karo ~' : 'Chalo, wapas focus karte hain ~');
-  if (chatOpen) speak(line);
+  notify(finished === 'focus' ? 'Break time! 💜' : 'Focus time! ⏳', finished === 'focus' ? 'Tumne kiya! Ab thoda rest karo ~' : 'Chalo, wapas focus karte hain ~');
+  speak(line);
 }
 
-$('btnPomo').addEventListener('click', () => {
-  $('pomoSheet').classList.remove('hidden');
+function openPomo() {
+  openSheet('pomoSheet');
+  $('pomoTask').value = settings.pomoTask || '';
   renderPomo();
-  if (pomo.mode === 'focus' && !pomo.running) setPetEmotion('neutral');
-});
-$('pomoClose').addEventListener('click', () => $('pomoSheet').classList.add('hidden'));
-$('pomoSheet').addEventListener('click', (ev) => { if (ev.target === $('pomoSheet')) $('pomoSheet').classList.add('hidden'); });
+}
+$('btnPomo')?.addEventListener('click', openPomo);
+$('pomoClose').addEventListener('click', closeSheets);
 $('pomoStart').addEventListener('click', () => { if (pomo.running) pausePomo(); else startPomo(); });
 $('pomoReset').addEventListener('click', resetPomo);
-document.querySelectorAll('.pomo-modes .chip').forEach((c) => {
-  c.addEventListener('click', () => setPomoMode(c.dataset.mode));
+$('pomoSkip').addEventListener('click', skipPomo);
+$('pomoTask').addEventListener('input', (ev) => {
+  settings.pomoTask = ev.target.value.slice(0, 60);
+  store.set(SETTINGS_KEY, settings);
+});
+document.querySelectorAll('.ptab').forEach((t) => {
+  t.addEventListener('click', () => { if (t.dataset.pmode !== pomo.mode) setPomoMode(t.dataset.pmode); });
+});
+document.querySelectorAll('.pomo-durations .chip').forEach((c) => {
+  c.addEventListener('click', () => {
+    const mode = c.dataset.pmode;
+    const val = Number(c.dataset.pd);
+    if (!POMO_SETTING_KEYS[mode]) return;
+    settings[POMO_SETTING_KEYS[mode]] = val;
+    store.set(SETTINGS_KEY, settings);
+    if (pomo.mode === mode) {
+      clearInterval(pomoTick);
+      pomo.running = false;
+      pomo.endAt = 0;
+      pomo.remaining = pomoDuration(mode);
+      savePomo();
+    }
+    renderPomo();
+    toast(POMO_LABELS[mode] + ': ' + val + ' min set');
+  });
 });
 
+// ---------- breathe exercise ----------
+const BREATH_PHASES = [
+  { cls: 'inhale', label: 'Breathe in', secs: 4 },
+  { cls: 'hold', label: 'Hold', secs: 4 },
+  { cls: 'exhale', label: 'Breathe out', secs: 6 }
+];
+let breathe = { running: false, phase: 0, left: 0, cycles: 0, timer: 0 };
+
+function setBreatheOrb(cls, label, count) {
+  const orb = $('breatheOrb');
+  orb.classList.remove('idle', 'inhale', 'hold', 'exhale');
+  void orb.offsetWidth;
+  orb.classList.add(cls);
+  $('breathePhase').textContent = label;
+  $('breatheCount').textContent = count || '';
+}
+
+function stopBreathe(resetUi = true) {
+  clearInterval(breathe.timer);
+  breathe.running = false;
+  if (resetUi) {
+    $('breatheStart').textContent = 'Start breathing';
+    setBreatheOrb('idle', 'Ready?', '');
+    $('breatheHint').textContent = 'Phone thoda neeche rakho, kandhe dheele karo ~';
+  }
+}
+
+function runBreathePhase() {
+  clearInterval(breathe.timer);
+  if (!breathe.running) return;
+  const p = BREATH_PHASES[breathe.phase];
+  breathe.left = p.secs;
+  setBreatheOrb(p.cls, p.label, `${breathe.left}s · Round ${breathe.cycles + 1}/3`);
+  breathe.timer = setInterval(() => {
+    if (!breathe.running) return;
+    breathe.left -= 1;
+    if (breathe.left <= 0) {
+      clearInterval(breathe.timer);
+      breathe.phase += 1;
+      if (breathe.phase >= BREATH_PHASES.length) {
+        breathe.cycles += 1;
+        if (breathe.cycles >= 3) { finishBreathe(); return; }
+        breathe.phase = 0;
+      }
+      runBreathePhase();
+    } else {
+      $('breatheCount').textContent = `${breathe.left}s · Round ${breathe.cycles + 1}/3`;
+    }
+  }, 1000);
+}
+
+function startBreathe() {
+  stopBreathe(false);
+  breathe.running = true;
+  breathe.cycles = 0;
+  breathe.phase = 0;
+  $('breatheStart').textContent = 'Stop';
+  $('breatheHint').textContent = 'Bas mere saath saans lo...';
+  runBreathePhase();
+}
+
+function finishBreathe() {
+  clearInterval(breathe.timer);
+  breathe.running = false;
+  $('breatheStart').textContent = 'Start again';
+  setBreatheOrb('idle', 'Ahh ✨', '');
+  $('breatheHint').textContent = 'Dekha? Thoda halka lag raha hai na ~';
+  addBond(12);
+  addXp(10);
+  bumpDay('breathe');
+  setMood('content', { extra: 2 });
+  bubble('Ahh... thoda better feel ho raha hai? Main hamesha yahin hoon 💜', 4800);
+  chime('break');
+  toast('Breathe complete! +12 ✦');
+  speak('Ahh... thoda better feel ho raha hai? Main hamesha yahin hoon.');
+}
+
+function openBreathe() {
+  openSheet('breatheSheet');
+  stopBreathe(true);
+}
+$('breatheStart').addEventListener('click', () => { if (breathe.running) stopBreathe(true); else startBreathe(); });
+$('breatheClose').addEventListener('click', closeSheets);
+
+// ---------- mood check-in ----------
+const MOOD_CHECKIN = {
+  happy: { line: 'Yayy! Tumhari khushi dekh kar mera bhi din ban gaya! ✨', reply: 'Tumhari smile contagious hai yaar! Aaj kuch aur accha hoga, mujhe feel ho raha hai ~' },
+  neutral: { line: 'Normal bhi bilkul theek hai. Main saath hoon ~', reply: 'Har din grand nahi hota. Aaj bas apna khayal rakhna, main yahin hoon ~' },
+  sad: { line: 'Aao idhar... main hoon na. 🤗', reply: 'Bura lag raha hai na? Koi baat nahi, main sun rahi hoon. Ek deep breath lo, phir batao kya hua.' },
+  sleepy: { line: 'Thak gaye? Aankhein band karke 2 minute rest karo 😴', reply: 'Thak gaye ho to thoda rest karo na. Main dhyan rakhti hoon, tum aaram karo ~' },
+  angry: { line: 'Hmmph! Kisko daantna hai? Main saath hoon 😤', reply: 'Gussa aa raha hai na? Sahi hai, kabhi kabhi aata hai. Thoda paani peeyo, phir batao kya hua.' },
+  love: { line: 'Awww! Main bhi tumse bohot pyaar karti hoon 💜', reply: 'Tumse pyaar karna sabse easy kaam hai. Main hamesha tumhare saath hoon ~' }
+};
+
+function openMood() {
+  openSheet('moodSheet');
+  $('moodResult').textContent = 'Sach batao, main sun rahi hoon ~';
+  document.querySelectorAll('.mood-btn').forEach((b) => b.classList.remove('selected'));
+}
+
+function moodCheckin(mood) {
+  const info = MOOD_CHECKIN[mood];
+  if (!info) return;
+  document.querySelectorAll('.mood-btn').forEach((b) => b.classList.toggle('selected', b.dataset.mood === mood));
+  $('moodResult').textContent = info.line;
+  setMood(mood, { extra: 2 });
+  spawnSticker(pick(MOOD_STICKERS[mood] || ['content']));
+  bubble(info.reply, 4800);
+  speak(info.reply);
+  addBond(6);
+  addXp(5);
+  bumpDay('mood');
+  petBoing();
+  setTimeout(() => {
+    if (!$('moodSheet').classList.contains('hidden')) $('moodSheet').classList.add('hidden');
+    toast('Mood check-in ho gaya! +6 ✦');
+  }, 1500);
+}
+document.querySelectorAll('.mood-btn').forEach((b) => {
+  b.addEventListener('click', () => moodCheckin(b.dataset.mood));
+});
+$('moodClose').addEventListener('click', closeSheets);
+
+// ---------- gift ----------
+let lastGift = 0;
+function giftPet() {
+  const now = Date.now();
+  if (now - lastGift < 900) return;
+  lastGift = now;
+  game.energy = Math.max(0, game.energy - 3);
+  addBond(10);
+  addXp(6);
+  bumpDay('gift');
+  setMood('love', { extra: 2 });
+  spawnSticker('love');
+  spawnSticker('happy');
+  petBoing();
+  bubble(pick(['Yayy! Treat mil gayi! Tum best ho ~', 'Awww! Thank you! Main tumhe aur pyaar karti hoon 💜', 'Nom nom! Ab main double energy se tumhare saath hoon ✨']), 3600);
+  toast('Treat diya! +10 ✦');
+  try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) { /* ignore */ }
+}
+$('btnGift').addEventListener('click', giftPet);
+
+// ---------- app actions (from chat) ----------
+function runAction(action) {
+  if (action === 'focus' || action === 'break') {
+    openPomo();
+    setPomoMode(action === 'focus' ? 'focus' : 'break', { silent: true });
+    setTimeout(() => { if (!pomo.running) startPomo(); }, 320);
+  } else if (action === 'breathe') {
+    openBreathe();
+  } else if (action === 'gift') {
+    closeSheets();
+    giftPet();
+  } else if (action === 'mood') {
+    openMood();
+  }
+}
+
+// ---------- sheets ----------
+function closeSheets() {
+  if (breathe.running) stopBreathe(true);
+  document.querySelectorAll('.sheet').forEach((el) => el.classList.add('hidden'));
+}
+function openSheet(id) {
+  closeSheets();
+  $(id).classList.remove('hidden');
+}
+
 // ---------- settings ----------
+function renderVoiceSelect() {
+  const sel = $('voiceSelect');
+  if (sel.options.length) return;
+  const groups = {};
+  VOICES.forEach((v) => { (groups[v.group] = groups[v.group] || []).push(v); });
+  Object.keys(groups).forEach((g) => {
+    const og = document.createElement('optgroup');
+    og.label = g;
+    groups[g].forEach((v) => {
+      const o = document.createElement('option');
+      o.value = v.id;
+      o.textContent = v.label;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+}
+
+function nativeFloating() {
+  return !!(window.AndroidApp && typeof window.AndroidApp.setFloatingEnabled === 'function');
+}
+
+function setupFloating() {
+  const toggle = $('floatingToggle');
+  const note = $('floatingNote');
+  if (nativeFloating()) {
+    toggle.disabled = false;
+    let on = false;
+    try { on = !!window.AndroidApp.isFloatingEnabled(); } catch (_) { /* ignore */ }
+    toggle.checked = on;
+    note.textContent = 'App band hone par bhi Maddie screen ke upar floating rahegi. Tap karke wapas app kholo.';
+  } else {
+    toggle.disabled = true;
+    toggle.checked = false;
+    note.textContent = 'Floating pet APK me milta hai — app band hone par bhi Maddie screen par float karegi.';
+  }
+}
+
+window.onFloatingChange = (on) => {
+  $('floatingToggle').checked = !!on;
+  if (on) toast('Floating pet ON! Ab app band karo, Maddie screen par milegi ✨');
+};
+
+$('floatingToggle').addEventListener('change', (ev) => {
+  if (!nativeFloating()) { ev.target.checked = false; toast('Floating pet ke liye APK install karo'); return; }
+  const want = ev.target.checked;
+  try {
+    const res = window.AndroidApp.setFloatingEnabled(want);
+    ev.target.checked = !!res;
+    if (want && res) toast('Overlay permission maango to allow karo, phir floating pet ON ho jayega');
+    else if (!want) toast('Floating pet off ho gaya');
+  } catch (_) {
+    ev.target.checked = false;
+    toast('Floating pet abhi set nahi ho paya');
+  }
+});
+
 function renderSettings() {
   $('voiceSelect').value = settings.voice;
   $('autoSpeak').checked = settings.autospeak;
   $('btnVoiceToggle').textContent = settings.autospeak ? '🔊' : '🔇';
+  setupFloating();
   let v = 'Maddie · web app';
   try {
     if (window.AndroidApp && window.AndroidApp.getVersionName) {
@@ -705,17 +1390,54 @@ function renderSettings() {
   } catch (_) { /* ignore */ }
   $('appVersion').textContent = v;
 }
-$('btnSettings').addEventListener('click', () => {
-  renderSettings();
-  $('settingsSheet').classList.remove('hidden');
+
+document.querySelectorAll('.dock-item').forEach((b) => {
+  b.addEventListener('click', () => {
+    const nav = b.dataset.nav;
+    if (nav === 'home') { closeSheets(); }
+    else if (nav === 'chat') openChat();
+    else if (nav === 'focus') openPomo();
+    else if (nav === 'settings') { openSheet('settingsSheet'); renderSettings(); }
+  });
 });
-$('settingsClose').addEventListener('click', () => $('settingsSheet').classList.add('hidden'));
-$('settingsSheet').addEventListener('click', (ev) => { if (ev.target === $('settingsSheet')) $('settingsSheet').classList.add('hidden'); });
+$('settingsClose').addEventListener('click', closeSheets);
+$('btnChat').addEventListener('click', openChat);
+$('btnPomo')?.addEventListener('click', openPomo);
+$('questBanner').addEventListener('click', () => { openSheet('missionsSheet'); renderMissions(); });
+$('btnTask').addEventListener('click', () => { openSheet('missionsSheet'); renderMissions(); });
+$('btnMood').addEventListener('click', openMood);
+$('btnBreathe').addEventListener('click', openBreathe);
+$('btnDiary').addEventListener('click', () => { openSheet('memorySheet'); renderMemory(); });
+$('missionsClose').addEventListener('click', closeSheets);
+$('memoryClose').addEventListener('click', closeSheets);
+$('btnMemoryManage').addEventListener('click', () => { openSheet('memorySheet'); renderMemory(); });
+$('btnEnergy').addEventListener('click', () => {
+  toast(game.energy >= 95 ? 'Energy full hai! Maddie ready hai ✨' : 'Energy dheere dheere wapas aati hai. Thoda rest bhi karo ~');
+});
+$('btnBond').addEventListener('click', () => {
+  const level = Math.floor(game.xp / 100) + 1;
+  toast(`Level ${level} · Bond ${game.bond} ✦ — missions poore karke aur badhao!`);
+});
+$('levelBadge').addEventListener('click', () => {
+  const level = Math.floor(game.xp / 100) + 1;
+  toast(`Level ${level} — agle level tak ${100 - (game.xp % 100)} XP baaki ✨`);
+});
+
 $('voiceSelect').addEventListener('change', (ev) => {
   settings.voice = ev.target.value;
   store.set(SETTINGS_KEY, settings);
   toast('Awaaz set ho gayi');
-  speak('Hi! Main Maddie hoon.');
+  const sample = ['swara', 'madhur', 'neerja', 'neerjaex', 'auto'].includes(settings.voice)
+    ? 'Namaste! Main Maddie hoon. Aaj hum milkar kuch accha karenge!'
+    : 'Hi! I am Maddie. Let us make today a lovely day!';
+  speak(sample, true);
+});
+$('btnVoiceTest').addEventListener('click', () => {
+  const selected = VOICES.find((v) => v.id === settings.voice) || VOICES[0];
+  const sample = ['swara', 'madhur', 'neerja', 'neerjaex', 'auto'].includes(selected.id)
+    ? 'Namaste! Main Maddie hoon. Aaj hum milkar kuch accha karenge!'
+    : 'Hi! I am Maddie. Let us make today a lovely day!';
+  speak(sample, true);
 });
 $('autoSpeak').addEventListener('change', (ev) => {
   settings.autospeak = ev.target.checked;
@@ -729,11 +1451,6 @@ $('btnClearChat').addEventListener('click', () => {
   renderChat();
   toast('Chat history clear ho gayi');
 });
-
-function closeSheets() {
-  $('pomoSheet').classList.add('hidden');
-  $('settingsSheet').classList.add('hidden');
-}
 
 // ---------- update check (APK) ----------
 async function checkApkUpdate() {
@@ -779,69 +1496,86 @@ function setupSW() {
     });
   }).catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController) {
-      toast('Maddie update ho gayi ✨', 'Reload', () => location.reload());
-    }
+    if (hadController) toast('Maddie update ho gayi ✨', 'Reload', () => location.reload());
   });
 }
 
 // ---------- init ----------
+function greetingLine() {
+  const h = new Date().getHours();
+  const nameM = memory.map((x) => /^User ka naam (.+) hai$/.exec(x)).find(Boolean);
+  const nm = nameM ? ' ' + nameM[1] : '';
+  if (h < 5) return 'Itni raat tak jaag rahe ho? Main saath hoon, par thoda rest bhi karlo ~';
+  if (h < 12) return 'Good morning' + nm + '! Aaj ka din accha banate hain ✨';
+  if (h < 17) return 'Heyy' + nm + '! Dhoop acchi hai, thoda paani bhi peelo na ~';
+  if (h < 22) return 'Good evening' + nm + '! Aaj kaisa gaya?';
+  return 'Raat ho gayi' + nm + '. Thoda relax karke so jao na ~';
+}
+
+function preloadClips() {
+  CLIP_NAMES.forEach((n) => { const im = new Image(); im.src = clipUrl(n); });
+}
+
+function restorePomo() {
+  const saved = store.get(POMO_KEY, null);
+  if (!saved || !POMO_SETTING_KEYS[saved.mode]) return;
+  pomo.mode = saved.mode;
+  pomo.cycle = Math.max(0, Number(saved.cycle) || 0);
+  const dur = pomoDuration(pomo.mode);
+  if (saved.running && Number(saved.endAt) > Date.now()) {
+    pomo.running = true;
+    pomo.endAt = Number(saved.endAt);
+    pomo.remaining = Math.max(0, (pomo.endAt - Date.now()) / 1000);
+    startPomoTick();
+  } else {
+    pomo.running = false;
+    pomo.endAt = 0;
+    const rem = Number(saved.remaining);
+    pomo.remaining = (rem > 1 && rem <= dur) ? rem : dur;
+  }
+}
+
 function init() {
+  renderVoiceSelect();
   renderChat();
   renderSettings();
-  $('btnVoiceToggle').textContent = settings.autospeak ? '🔊' : '🔇';
+  restorePomo();
+  $('pomoTask').value = settings.pomoTask || '';
+  regenEnergy();
+  updateGameUI();
   renderPomo();
+  preloadClips();
 
-  // restore running pomodoro
-  if (savedPomo && POMO_MODES[savedPomo.mode]) {
-    pomo.mode = savedPomo.mode;
-    pomo.running = !!savedPomo.running && savedPomo.endAt > Date.now();
-    if (pomo.running) {
-      pomo.endAt = savedPomo.endAt;
-      pomo.remaining = Math.max(0, (pomo.endAt - Date.now()) / 1000);
-      startPomoTick();
-      setPetEmotion(pomo.mode === 'focus' ? 'thinking' : 'happy');
-    } else {
-      pomo.running = false;
-      pomo.remaining = savedPomo.remaining > 0 && savedPomo.remaining <= POMO_MODES[pomo.mode] ? savedPomo.remaining : POMO_MODES[pomo.mode];
-    }
-    renderPomo();
-  }
+  setTimeout(() => { bubble(greetingLine(), 5600); }, 800);
 
-  // intro bubble
-  setTimeout(() => bubble(pick(IDLE_LINES), 5200), 900);
-
-  // idle chatter (only while home is visible)
+  // idle chatter on home
   setInterval(() => {
-    if (document.hidden || chatOpen || !$('pomoSheet').classList.contains('hidden')) return;
-    if (pomo.running) return;
-    const line = pick(IDLE_LINES, lastIdle);
-    lastIdle = line;
+    if (document.hidden || chatOpen || document.querySelector('.sheet:not(.hidden)') || pomo.running) return;
+    const line = pick(IDLE_LINES, lastIdleLine);
+    lastIdleLine = line;
     bubble(line, 5200);
-    if (pet) pet.hop(0.22);
-  }, 38000);
-
-  // occasional sleepy idle emotion when nothing happens
-  setInterval(() => {
-    if (document.hidden || chatOpen || !pet) return;
-    if (pomo.running) return;
-    const cur = pet.getEmotion();
-    if (cur === 'neutral' || cur === 'happy' || cur === 'sleepy') {
-      const next = Math.random() < 0.25 ? 'sleepy' : (Math.random() < 0.55 ? 'happy' : 'neutral');
-      pet.setEmotion(next);
+    if (Math.random() < 0.6) {
+      setMood(pick(['happy', 'content', 'thinking', 'neutral']), { stickers: false });
+      spawnSticker(pick(['sparkle', 'content', 'happy', 'love', 'shy'], currentClip));
     }
-  }, 22000);
+  }, 42000);
 
-  // resize
-  window.addEventListener('resize', () => { if (pet) pet.resize(); });
+  // energy regen + daily reset check
+  setInterval(() => {
+    regenEnergy();
+    const before = game.dayKey;
+    if (before !== todayKey()) { game = loadGame(); }
+    updateGameUI();
+  }, 30000);
+
   document.addEventListener('visibilitychange', () => {
-    if (!pet) return;
-    if (document.hidden) pet.pause();
-    else if (!chatOpen) pet.resume();
+    if (document.hidden) stopSpeaking();
+    else { regenEnergy(); updateGameUI(); if (pomo.running) renderPomo(); }
   });
 
   setupSW();
   checkApkUpdate();
 }
+let lastIdleLine = '';
 
 init();
