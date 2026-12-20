@@ -57,9 +57,8 @@ Edge TTS unofficial hai; agar fail ho to Google TTS, phir phone ka speechSynthes
 
 ## Updates
 
-- **Frontend (PWA + APK):** `git push` → Cloudflare Pages deploy → app kholne pe naya version (service worker network-first for code, cache-first for clips).
-  (Ek baar Cloudflare dashboard me Pages project `maddie` ko GitHub repo se connect karna hoga — Settings → Builds & deployments → Connect to Git → repo `kodo-senpai/maddie`, build output directory `frontend`, build command khali.)
-  Ya manually: `bash scripts/deploy.sh`
+- **Frontend (PWA + APK):** `bash scripts/deploy.sh` (ya `npx wrangler pages deploy frontend --project-name maddie --branch main`) → live URL turant update. App kholne pe naya version aata hai (service worker network-first for code, cache-first for clips).
+  (Optional: Cloudflare dashboard me Pages project `maddie` ko GitHub repo se connect karo — Settings → Builds & deployments → Connect to Git → repo `kodo-senpai/maddie`, build output directory `frontend`, build command khali — phir `git push` se bhi auto-deploy hoga.)
 - **Backend:** `cd worker && npx wrangler deploy` (ya `bash scripts/deploy.sh`).
 - **APK:** sirf jab `android/` change ho. `main` pe push → GitHub Actions APK build karke Release `apk-<build number>` pe daalta hai. Purani APK me `Update ✨` button dikhta hai.
 
