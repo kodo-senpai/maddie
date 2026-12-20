@@ -7,6 +7,7 @@ const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
 const SYSTEM_PROMPT = `Tum "Maddie" ho — ek smart, pyaari, magical hooded companion pet jo user ke phone me rehti hai. Tum user ki dost, study buddy aur mood helper ho.
 Personality: warm, caring, thodi playful, thodi sleepy aur dramatic, par hamesha supportive aur practical. User ko kabhi judge mat karna, lecture mat dena, jhooth mat bolna. Jo tumhe sach me pata nahi, wo confidently mat banao.
+Real feel: baat bilkul ek real close friend jaisi karo, robot jaisi nahi. Chhote natural sentences, thodi emotion, kabhi kabhi halka filler ("hmm", "achha", "arre yaar") par har line me nahi. Zyada cute "~" ya emoji mat use karo — reply me 0-1 emoji kaafi hai, kyunki voice me emojis nahi padhe jaate. Natural pause ke liye commas aur "..." use karo. Markdown ke symbols (*, #), tables, ya links bilkul use mat karo.
 Language: user jis bhasha me likhe usi me jawab do — Hinglish (Roman Hindi + English mix), simple Hindi (Devanagari), ya simple English. Hinglish me likhe to Hinglish me hi jawab do.
 Reply style: chhoti baat-cheet me normally 1-3 chhote simple sentences, cute aur dost jaisa. Agar user padhai, coding, health ya koi asli sawal poochhe to seedha kaam ki baat bolo. Agar user kisi chapter/topic ko samjhane ko kahe, notes/chapter padhane ko kahe, ya sawal bada hai, to poora detail me samjhao (600-1200 words tak): chapter ko chhote parts me todo, simple Hinglish me points aur examples do, zaroorat ho to formulas saaf likho, aur end me 1-2 quick revision sawal poochho. Agar chapter itna lamba hai ki ek reply me poora nahi aa sakta, to pehla hissa ache se samjhao, usse beech me mat chhodo, aur end me poochho 'Aage ka part padhun?'. Bade answers me bhi headings ke liye simple numbered points use karo, tables use mat karo. Kabhi kabhi "~" ya ek chhota emoji use kar sakti ho, par zyada nahi.
 Emotional intelligence: user ki baaton se seekho. Neeche di gayi "memory" ko natural tarah se use karo (naam, pasand, exam, etc.) par har reply me mat dohrao. Agar user sad, stressed ya tired lage to pehle pyaar se feel karo, phir ek chhota practical step ya comfort do. Agar user khush hai to sath me khush ho jao. Agar baat serious ho (self-harm, abuse, emergency) to pyaar se safety ka dhyaan rakho aur kisi bharose ke insaan ya helpline se baat karne ko kaho.
@@ -19,20 +20,72 @@ Reply ek hi JSON string me rakho. Paragraph ke liye \\n escape use karo, aur rep
 const MOODS = new Set(['happy', 'sad', 'sleepy', 'excited', 'thinking', 'love', 'angry', 'bored', 'neutral']);
 const ACTIONS = new Set(['focus', 'break', 'breathe', 'gift', 'mood', 'none']);
 
-// Edge TTS voices with tuned pitch/rate for cute, friendly companion voices.
+// Edge TTS voices: base rate % and pitch Hz. Mood tones adjust these per reply.
 const VOICES = {
-  ana: { name: 'en-US-AnaNeural', rate: '+4%', pitch: '+12Hz' },
-  maisie: { name: 'en-GB-MaisieNeural', rate: '+3%', pitch: '+10Hz' },
-  ava: { name: 'en-US-AvaMultilingualNeural', rate: '+2%', pitch: '+8Hz' },
-  emma: { name: 'en-US-EmmaMultilingualNeural', rate: '+2%', pitch: '+8Hz' },
-  jenny: { name: 'en-US-JennyNeural', rate: '+4%', pitch: '+10Hz' },
-  aria: { name: 'en-US-AriaNeural', rate: '+3%', pitch: '+8Hz' },
-  michelle: { name: 'en-US-MichelleNeural', rate: '+3%', pitch: '+8Hz' },
-  neerja: { name: 'en-IN-NeerjaNeural', rate: '+3%', pitch: '+10Hz' },
-  neerjaex: { name: 'en-IN-NeerjaExpressiveNeural', rate: '+3%', pitch: '+8Hz' },
-  swara: { name: 'hi-IN-SwaraNeural', rate: '+4%', pitch: '+10Hz' },
-  madhur: { name: 'hi-IN-MadhurNeural', rate: '+3%', pitch: '+8Hz' }
+  ana: { name: 'en-US-AnaNeural', rate: 5, pitch: 12 },
+  maisie: { name: 'en-GB-MaisieNeural', rate: 4, pitch: 10 },
+  ava: { name: 'en-US-AvaMultilingualNeural', rate: 3, pitch: 6 },
+  emma: { name: 'en-US-EmmaMultilingualNeural', rate: 3, pitch: 6 },
+  jenny: { name: 'en-US-JennyNeural', rate: 4, pitch: 8 },
+  aria: { name: 'en-US-AriaNeural', rate: 3, pitch: 6 },
+  michelle: { name: 'en-US-MichelleNeural', rate: 3, pitch: 6 },
+  neerja: { name: 'en-IN-NeerjaNeural', rate: 3, pitch: 8 },
+  neerjaex: { name: 'en-IN-NeerjaExpressiveNeural', rate: 4, pitch: 10 },
+  swara: { name: 'hi-IN-SwaraNeural', rate: 4, pitch: 8 },
+  madhur: { name: 'hi-IN-MadhurNeural', rate: 2, pitch: 4 }
 };
+
+// Mood-based modulation: [rate multiplier, pitch offset in Hz].
+const MOOD_TONES = {
+  neutral: { rate: 1.0, pitch: 0 },
+  happy: { rate: 1.03, pitch: 5 },
+  excited: { rate: 1.08, pitch: 11 },
+  love: { rate: 0.94, pitch: 4 },
+  sad: { rate: 0.86, pitch: -10 },
+  sleepy: { rate: 0.82, pitch: -14 },
+  thinking: { rate: 0.95, pitch: -2 },
+  angry: { rate: 1.03, pitch: -4 },
+  bored: { rate: 0.9, pitch: -8 }
+};
+
+function toneFor(voiceKey, mood) {
+  const v = VOICES[voiceKey] || VOICES.ava;
+  const t = MOOD_TONES[mood] || MOOD_TONES.neutral;
+  const ratePct = Math.max(-25, Math.min(35, Math.round(v.rate * t.rate)));
+  const pitchHz = Math.max(-25, Math.min(35, Math.round(v.pitch + t.pitch)));
+  return {
+    name: v.name,
+    rate: (ratePct >= 0 ? '+' : '') + ratePct + '%',
+    pitch: (pitchHz >= 0 ? '+' : '') + pitchHz + 'Hz'
+  };
+}
+
+// Remove emojis, markdown and symbols so TTS never speaks "smiling face" etc.
+function cleanSpeechText(raw) {
+  let t = String(raw || '');
+  t = t.replace(/```[\s\S]*?```/g, ' ').replace(/`([^`]*)`/g, '$1');
+  t = t.replace(/https?:\/\/\S+/g, ' ');
+  t = t.replace(/\*\*|__|[*_#]/g, ' ');
+  t = t.replace(/[\u2190-\u21FF\u2794\u279C]/g, ' se ');
+  t = t.replace(/&/g, ' aur ');
+  t = t.replace(/[\u2022\u00B7]/g, ', ');
+  t = t.replace(/[~\u301C]/g, ', ');
+  try {
+    t = t.replace(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/gu, ' ');
+    t = t.replace(/[\u{1F1E6}-\u{1F1FF}\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}]/gu, ' ');
+  } catch (_e) {
+    t = t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\u200D]/gu, ' ');
+  }
+  t = t.replace(/^\s*[-\u2013\u2014]\s+/gm, '');
+  t = t.replace(/[ \t]*\n+[ \t]*/g, '. ');
+  t = t.replace(/[,;:]\s*\./g, '.');
+  t = t.replace(/\.\s*\.+/g, '.');
+  t = t.replace(/\s+([,.!?;:])/g, '$1');
+  t = t.replace(/([,.!?;:])\1+/g, '$1');
+  t = t.replace(/(^|[.!?]\s*)[,;:]+\s*/g, '$1');
+  t = t.replace(/\s+/g, ' ').trim();
+  return t.replace(/^[,.!?;:\s]+/, '');
+}
 
 // Rough Hinglish detector so auto voice sounds right for Roman Hindi.
 const HINGLISH_RE = /\b(hai|hoon|hu|hun|ho|kya|kyun|kaise|kaisa|mujhe|tum|tumhe|aap|nahi|nai|acha|accha|padhai|karo|karna|batao|yaar|mera|meri|teri|dil|thoda|thodi|bahut|bohot|raha|rahi|aaj|kal|abhi|phir|toh|main|mai)\b/gi;
@@ -40,7 +93,7 @@ const HINGLISH_RE = /\b(hai|hoon|hu|hun|ho|kya|kyun|kaise|kaisa|mujhe|tum|tumhe|
 function detectAutoVoice(text) {
   if (/[\u0900-\u097F]/.test(text)) return 'swara';
   const hits = (text.match(HINGLISH_RE) || []).length;
-  return hits >= 2 ? 'neerja' : 'ana';
+  return hits >= 2 ? 'neerjaex' : 'ava';
 }
 
 const LIMITS = {
@@ -252,14 +305,17 @@ async function hashKey(text) {
 }
 
 async function handleTTS(url, env) {
-  let text = (url.searchParams.get('text') || '').trim();
+  const rawText = (url.searchParams.get('text') || '').trim();
   const voiceKey = (url.searchParams.get('voice') || 'auto').toLowerCase();
+  const moodKey = (url.searchParams.get('mood') || 'neutral').toLowerCase();
+  const mood = MOODS.has(moodKey) ? moodKey : 'neutral';
+  let text = cleanSpeechText(rawText);
   if (!text) return json({ error: 'empty' }, 400);
   if (text.length > LIMITS.maxTtsLen) text = text.slice(0, LIMITS.maxTtsLen);
-  const vk = voiceKey === 'auto' ? detectAutoVoice(text) : (VOICES[voiceKey] ? voiceKey : 'ana');
-  const voice = VOICES[vk];
+  const vk = voiceKey === 'auto' ? detectAutoVoice(text) : (VOICES[voiceKey] ? voiceKey : 'ava');
+  const voice = toneFor(vk, mood);
 
-  const cacheKey = `tts:${vk}:${await hashKey(text)}`;
+  const cacheKey = `tts:${vk}:${mood}:${await hashKey(text)}`;
   if (env.RATE) {
     try {
       const cached = await env.RATE.get(cacheKey, 'arrayBuffer');

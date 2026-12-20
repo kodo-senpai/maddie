@@ -16,7 +16,7 @@ Ek cute, smart companion pet app: 20 super-res expressions, chat + voice, smart 
 | Interactive pet: tap (voice + reaction), double-tap party, long-press cuddle, petting swipe, pointer tilt, flying clip stickers, idle lines | `frontend/app/app.js` |
 | Chat + mic + auto voice + smart quick replies + app actions | `frontend/app/app.js` |
 | Smart brain: memory of name/likes/exam, actions (focus, breathe, gift, mood), useful Hinglish replies, long chapter explanations (up to 4096 output tokens, ~3,500+ chars) | `worker/src/index.js` |
-| 11 Edge TTS voices (Ana, Maisie, Ava, Emma, Jenny, Aria, Michelle, Neerja, Neerja Expressive, Swara, Madhur) + fallback; long replies chunked and read aloud smoothly | `worker/src/index.js`, `tts.js`, `drm.js`, `frontend/app/app.js` |
+| 11 Edge TTS voices (Ana, Maisie, Ava, Emma, Jenny, Aria, Michelle, Neerja, Neerja Expressive, Swara, Madhur) + fallback; mood-based rate/pitch modulation, emoji/markdown cleanup so TTS sirf baat bolta hai, long replies chunked | `worker/src/index.js`, `tts.js`, `drm.js`, `frontend/app/app.js` |
 | Smart Pomodoro: focus/short/long break, 4-session round, task name, 15/25/40/50 min presets, daily stats, chime + notification | `frontend/app/app.js` |
 | Breathe exercise (4-4-6, 3 rounds) + mood check-in + gift + daily missions + bond/XP/levels | `frontend/app/app.js` |
 | "Yaadein" memory sheet (see/forget what Maddie remembers) | `frontend/app/app.js` |
@@ -53,9 +53,11 @@ Floating pet foreground service use karta hai (`SYSTEM_ALERT_WINDOW`, `FOREGROUN
 
 ## Voice list
 
-`auto` (language ke hisaab se: English → Ana, Hinglish → Neerja, Hindi → Swara), `ana`, `maisie`, `ava`, `emma`, `jenny`, `aria`, `michelle`, `neerja`, `neerjaex`, `swara`, `madhur`.
+`auto` (Hinglish → Neerja Expressive, Hindi/Devanagari → Swara, English → Ava), `ana`, `maisie`, `ava`, `emma`, `jenny`, `aria`, `michelle`, `neerja`, `neerjaex`, `swara`, `madhur`.
 
-Edge TTS unofficial hai; agar fail ho to Google TTS, phir phone ka speechSynthesis fallback use hota hai.
+Voice ka mood ke hisaab se rate/pitch badalta hai (happy/excited thoda tez aur upar, sad/sleepy dheema aur neeche, love soft). Emojis, `**`, `#`, links aur symbols TTS se pehle hata diye jaate hain, isliye voice emoji ka naam nahi bolti. `~` ki jagah natural comma-pause aata hai.
+
+Edge TTS unofficial hai; agar fail ho to Google TTS, phir phone ka speechSynthesis fallback (accent-matched voice ke saath) use hota hai.
 
 ## Updates
 

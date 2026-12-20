@@ -43,7 +43,7 @@ memory = memory.filter((m) => typeof m === 'string' && m.trim()).slice(-12);
 
 // ---------- voices ----------
 const VOICES = [
-  { id: 'auto', group: 'Smart', label: 'Auto — language ke hisaab se' },
+  { id: 'auto', group: 'Smart', label: 'Auto — smart accent (Hinglish → Neerja, English → Ava)' },
   { id: 'ana', group: 'Cute English', label: 'Ana · bubbly child voice' },
   { id: 'maisie', group: 'Cute English', label: 'Maisie · sweet British child voice' },
   { id: 'ava', group: 'English', label: 'Ava · soft and natural' },
@@ -331,9 +331,9 @@ function tapBondReward() {
   addXp(1);
 }
 
-function petLineVoice(line, ms = 3200) {
+function petLineVoice(line, ms = 3200, mood = 'happy') {
   bubble(line, ms);
-  speak(line, true);
+  speak(line, true, mood);
 }
 
 function reactToTap() {
@@ -346,7 +346,7 @@ function reactToTap() {
   setTimeout(() => spawnSticker(pick(['sparkle', 'love', 'starstruck', 'happy'], clip)), 160);
   const line = pick(TAP_LINES, lastTapLine);
   lastTapLine = line;
-  petLineVoice(line, 3200);
+  petLineVoice(line, 3200, pick(['happy', 'happy', 'love', 'excited']));
   tapBondReward();
   try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) { /* ignore */ }
 }
@@ -361,7 +361,7 @@ function doubleTapReact() {
   setTimeout(() => spawnSticker('sparkle'), 280);
   const line = pick(DOUBLE_LINES, lastDoubleLine);
   lastDoubleLine = line;
-  petLineVoice(line, 3400);
+  petLineVoice(line, 3400, 'excited');
   tapBondReward();
   try { if (navigator.vibrate) navigator.vibrate([8, 30, 8]); } catch (_) { /* ignore */ }
 }
@@ -375,7 +375,7 @@ function cuddlePet() {
   setTimeout(() => spawnSticker('sparkle'), 150);
   const line = pick(CUDDLE_LINES, lastCuddleLine);
   lastCuddleLine = line;
-  petLineVoice(line, 3600);
+  petLineVoice(line, 3600, 'love');
   tapBondReward();
   try { if (navigator.vibrate) navigator.vibrate([12, 40, 12]); } catch (_) { /* ignore */ }
 }
@@ -388,7 +388,7 @@ function pettingReact() {
   spawnSticker('sparkle');
   const line = pick(PETTING_LINES, lastPettingLine);
   lastPettingLine = line;
-  petLineVoice(line, 3200);
+  petLineVoice(line, 3200, pick(['happy', 'love']));
   tapBondReward();
 }
 
@@ -595,6 +595,45 @@ let currentAudioDone = null;
 let speechToken = 0;
 const audioCache = new Map();
 const SPEECH_CHUNK = 180;
+const SPEECH_MOODS = new Set(['neutral', 'happy', 'excited', 'love', 'sad', 'sleepy', 'thinking', 'angry', 'bored']);
+const SPEECH_TONES = {
+  neutral: { rate: 1.0, pitch: 1.0 },
+  happy: { rate: 1.03, pitch: 1.05 },
+  excited: { rate: 1.08, pitch: 1.12 },
+  love: { rate: 0.94, pitch: 1.03 },
+  sad: { rate: 0.86, pitch: 0.9 },
+  sleepy: { rate: 0.82, pitch: 0.86 },
+  thinking: { rate: 0.95, pitch: 0.98 },
+  angry: { rate: 1.03, pitch: 0.95 },
+  bored: { rate: 0.9, pitch: 0.92 }
+};
+let EMOJI_RE;
+try {
+  EMOJI_RE = new RegExp('[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\u{1F1E6}-\\u{1F1FF}\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\uFE0F\\u200D\\u20E3]', 'gu');
+} catch (_) {
+  EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\u200D]/gu;
+}
+
+function cleanForSpeech(raw) {
+  let t = String(raw || '');
+  t = t.replace(/```[\s\S]*?```/g, ' ').replace(/`([^`]*)`/g, '$1');
+  t = t.replace(/https?:\/\/\S+/g, ' ');
+  t = t.replace(/\*\*|__|[*_#]/g, ' ');
+  t = t.replace(/[\u2190-\u21FF\u2794\u279C]/g, ' se ');
+  t = t.replace(/&/g, ' aur ');
+  t = t.replace(/[\u2022\u00B7]/g, ', ');
+  t = t.replace(/[~\u301C]/g, ', ');
+  try { t = t.replace(EMOJI_RE, ' '); } catch (_) { /* ignore */ }
+  t = t.replace(/^\s*[-\u2013\u2014]\s+/gm, '');
+  t = t.replace(/[ \t]*\n+[ \t]*/g, '. ');
+  t = t.replace(/[,;:]\s*\./g, '.');
+  t = t.replace(/\.\s*\.+/g, '.');
+  t = t.replace(/\s+([,.!?;:])/g, '$1');
+  t = t.replace(/([,.!?;:])\1+/g, '$1');
+  t = t.replace(/(^|[.!?]\s*)[,;:]+\s*/g, '$1');
+  t = t.replace(/\s+/g, ' ').trim();
+  return t.replace(/^[,.!?;:\s]+/, '');
+}
 
 function stopSpeaking() {
   speechToken++;
@@ -615,14 +654,26 @@ function stopSpeaking() {
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (_) { /* ignore */ }
 }
 
-function browserSpeak(text) {
+function browserSpeak(text, mood = 'neutral') {
   try {
     if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     const dev = /[\u0900-\u097F]/.test(text);
-    u.lang = dev ? 'hi-IN' : 'en-IN';
-    u.rate = 1.03;
-    u.pitch = 1.25;
+    const hindiVoice = ['swara', 'madhur'].includes(settings.voice) || dev;
+    const indianEnglish = ['neerja', 'neerjaex', 'auto'].includes(settings.voice);
+    const lang = hindiVoice ? 'hi-IN' : (indianEnglish ? 'en-IN' : 'en-US');
+    u.lang = lang;
+    try {
+      const voices = speechSynthesis.getVoices() || [];
+      const match = voices.find((v) => (v.lang || '').toLowerCase() === lang.toLowerCase()) ||
+        (indianEnglish ? voices.find((v) => /^en[-_]in/i.test(v.lang || '')) : null) ||
+        voices.find((v) => /^en[-_]in/i.test(v.lang || '')) ||
+        voices.find((v) => /^hi/i.test(v.lang || ''));
+      if (match) u.voice = match;
+    } catch (_) { /* ignore */ }
+    const tone = SPEECH_TONES[mood] || SPEECH_TONES.neutral;
+    u.rate = Math.max(0.7, Math.min(1.25, 0.98 * tone.rate));
+    u.pitch = Math.max(0.8, Math.min(1.3, 1.08 * tone.pitch));
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   } catch (_) { /* ignore */ }
@@ -658,15 +709,15 @@ function chunkSpeech(text) {
   return chunks.length ? chunks : [text];
 }
 
-async function fetchTtsChunk(text) {
-  const key = settings.voice + '|' + text;
+async function fetchTtsChunk(text, mood) {
+  const key = settings.voice + '|' + mood + '|' + text;
   let blob = audioCache.get(key);
   if (blob) {
     audioCache.delete(key);
     audioCache.set(key, blob);
     return blob;
   }
-  const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(settings.voice)}`, { headers: CLIENT_HEADERS });
+  const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(settings.voice)}&mood=${encodeURIComponent(mood)}`, { headers: CLIENT_HEADERS });
   if (!res.ok) throw new Error('tts_' + res.status);
   blob = await res.blob();
   if (blob.size < 200) throw new Error('tts_small');
@@ -705,29 +756,30 @@ function playAudioBlob(blob, token) {
   });
 }
 
-async function speak(text, force = false) {
+async function speak(text, force = false, mood = 'neutral') {
   if (!force && !settings.autospeak) return;
-  const clean = String(text || '').replace(/[*_`#~]/g, '').replace(/\s+/g, ' ').trim();
+  const clean = cleanForSpeech(text);
   if (!clean) return;
+  const tone = SPEECH_MOODS.has(mood) ? mood : 'neutral';
   stopSpeaking();
   const token = speechToken;
-  if (!API) { browserSpeak(clean); return; }
+  if (!API) { browserSpeak(clean, tone); return; }
   const chunks = chunkSpeech(clean);
   const prep = (p) => p.then((blob) => ({ ok: true, blob })).catch((error) => ({ ok: false, error }));
-  let nextPromise = prep(fetchTtsChunk(chunks[0]));
+  let nextPromise = prep(fetchTtsChunk(chunks[0], tone));
   for (let i = 0; i < chunks.length; i++) {
     if (token !== speechToken) return;
     const cur = await nextPromise;
     if (token !== speechToken) return;
     if (!cur.ok) {
-      browserSpeak(chunks.slice(i).join(' '));
+      browserSpeak(chunks.slice(i).join(' '), tone);
       return;
     }
-    if (i + 1 < chunks.length) nextPromise = prep(fetchTtsChunk(chunks[i + 1]));
+    if (i + 1 < chunks.length) nextPromise = prep(fetchTtsChunk(chunks[i + 1], tone));
     const ok = await playAudioBlob(cur.blob, token);
     if (token !== speechToken) return;
     if (!ok) {
-      browserSpeak(chunks.slice(i).join(' '));
+      browserSpeak(chunks.slice(i).join(' '), tone);
       return;
     }
   }
@@ -992,7 +1044,7 @@ async function sendMessage(rawText) {
   setMood(petMsg.mood);
   const shortLine = petMsg.content.length > 150 ? petMsg.content.slice(0, 150).trimEnd() + '…' : petMsg.content;
   bubble(shortLine, 4200);
-  speak(petMsg.content);
+  speak(petMsg.content, false, petMsg.mood);
   bumpDay('chat');
   if (petMsg.action && petMsg.action !== 'none') {
     const act = petMsg.action;
@@ -1305,7 +1357,7 @@ function completePomo() {
   chime(finished === 'focus' ? 'break' : 'focus');
   try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (_) { /* ignore */ }
   notify(finished === 'focus' ? 'Break time! 💜' : 'Focus time! ⏳', finished === 'focus' ? 'Tumne kiya! Ab thoda rest karo ~' : 'Chalo, wapas focus karte hain ~');
-  speak(line);
+  speak(line, false, finished === 'focus' ? 'excited' : 'happy');
 }
 
 function openPomo() {
@@ -1418,7 +1470,7 @@ function finishBreathe() {
   bubble('Ahh... thoda better feel ho raha hai? Main hamesha yahin hoon 💜', 4800);
   chime('break');
   toast('Breathe complete! +12 ✦');
-  speak('Ahh... thoda better feel ho raha hai? Main hamesha yahin hoon.');
+  speak('Ahh... thoda better feel ho raha hai? Main hamesha yahin hoon.', false, 'happy');
 }
 
 function openBreathe() {
@@ -1452,7 +1504,7 @@ function moodCheckin(mood) {
   setMood(mood, { extra: 2 });
   spawnSticker(pick(MOOD_STICKERS[mood] || ['content']));
   bubble(info.reply, 4800);
-  speak(info.reply);
+  speak(info.reply, false, mood);
   addBond(6);
   addXp(5);
   bumpDay('mood');
@@ -1483,7 +1535,7 @@ function giftPet() {
   petBoing();
   const line = pick(['Yayy! Treat mil gayi! Tum best ho ~', 'Awww! Thank you! Main tumhe aur pyaar karti hoon 💜', 'Nom nom! Ab main double energy se tumhare saath hoon ✨']);
   bubble(line, 3600);
-  speak(line, true);
+  speak(line, true, 'love');
   toast('Treat diya! +10 ✦');
   try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) { /* ignore */ }
 }
@@ -1626,14 +1678,14 @@ $('voiceSelect').addEventListener('change', (ev) => {
   const sample = ['swara', 'madhur', 'neerja', 'neerjaex', 'auto'].includes(settings.voice)
     ? 'Namaste! Main Maddie hoon. Aaj hum milkar kuch accha karenge!'
     : 'Hi! I am Maddie. Let us make today a lovely day!';
-  speak(sample, true);
+  speak(sample, true, 'happy');
 });
 $('btnVoiceTest').addEventListener('click', () => {
   const selected = VOICES.find((v) => v.id === settings.voice) || VOICES[0];
   const sample = ['swara', 'madhur', 'neerja', 'neerjaex', 'auto'].includes(selected.id)
     ? 'Namaste! Main Maddie hoon. Aaj hum milkar kuch accha karenge!'
     : 'Hi! I am Maddie. Let us make today a lovely day!';
-  speak(sample, true);
+  speak(sample, true, 'happy');
 });
 $('autoSpeak').addEventListener('change', (ev) => {
   settings.autospeak = ev.target.checked;
