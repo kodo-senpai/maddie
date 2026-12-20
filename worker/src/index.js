@@ -32,7 +32,9 @@ const VOICES = {
   neerja: { name: 'en-IN-NeerjaNeural', rate: 3, pitch: 8 },
   neerjaex: { name: 'en-IN-NeerjaExpressiveNeural', rate: 4, pitch: 10 },
   swara: { name: 'hi-IN-SwaraNeural', rate: 4, pitch: 8 },
-  madhur: { name: 'hi-IN-MadhurNeural', rate: 2, pitch: 4 }
+  madhur: { name: 'hi-IN-MadhurNeural', rate: 2, pitch: 4 },
+  swaracute: { name: 'hi-IN-SwaraNeural', rate: 7, pitch: 22 },
+  madhurcute: { name: 'hi-IN-MadhurNeural', rate: 4, pitch: 14 }
 };
 
 // Mood-based modulation: [rate multiplier, pitch offset in Hz].
@@ -91,9 +93,10 @@ function cleanSpeechText(raw) {
 const HINGLISH_RE = /\b(hai|hoon|hu|hun|ho|kya|kyun|kaise|kaisa|mujhe|tum|tumhe|aap|nahi|nai|acha|accha|padhai|karo|karna|batao|yaar|mera|meri|teri|dil|thoda|thodi|bahut|bohot|raha|rahi|aaj|kal|abhi|phir|toh|main|mai)\b/gi;
 
 function detectAutoVoice(text) {
-  if (/[\u0900-\u097F]/.test(text)) return 'swara';
+  // Auto = cute Hindi (Swara Cute) for Hinglish/Hindi, cute English (Ana) for English.
+  if (/[\u0900-\u097F]/.test(text)) return 'swaracute';
   const hits = (text.match(HINGLISH_RE) || []).length;
-  return hits >= 2 ? 'neerjaex' : 'ava';
+  return hits >= 2 ? 'swaracute' : 'ana';
 }
 
 const LIMITS = {

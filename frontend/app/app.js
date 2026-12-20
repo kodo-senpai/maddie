@@ -43,7 +43,7 @@ memory = memory.filter((m) => typeof m === 'string' && m.trim()).slice(-12);
 
 // ---------- voices ----------
 const VOICES = [
-  { id: 'auto', group: 'Smart', label: 'Auto — smart accent (Hinglish → Neerja, English → Ava)' },
+  { id: 'auto', group: 'Smart', label: 'Auto — cute Hindi + cute English (default)' },
   { id: 'ana', group: 'Cute English', label: 'Ana · bubbly child voice' },
   { id: 'maisie', group: 'Cute English', label: 'Maisie · sweet British child voice' },
   { id: 'ava', group: 'English', label: 'Ava · soft and natural' },
@@ -51,10 +51,12 @@ const VOICES = [
   { id: 'jenny', group: 'English', label: 'Jenny · sweet US voice' },
   { id: 'aria', group: 'English', label: 'Aria · expressive US voice' },
   { id: 'michelle', group: 'English', label: 'Michelle · gentle US voice' },
+  { id: 'swaracute', group: 'Cute Hindi', label: 'Swara Cute · pyaari Hindi (female)' },
+  { id: 'madhurcute', group: 'Cute Hindi', label: 'Madhur Cute · pyaari Hindi (male)' },
   { id: 'neerja', group: 'Indian voices', label: 'Neerja · Indian English' },
   { id: 'neerjaex', group: 'Indian voices', label: 'Neerja Expressive · Indian English' },
-  { id: 'swara', group: 'Indian voices', label: 'Swara · Hindi (cute)' },
-  { id: 'madhur', group: 'Indian voices', label: 'Madhur · Hindi (warm)' }
+  { id: 'swara', group: 'Indian voices', label: 'Swara · natural Hindi' },
+  { id: 'madhur', group: 'Indian voices', label: 'Madhur · natural Hindi (male)' }
 ];
 if (!VOICES.some((v) => v.id === settings.voice)) settings.voice = 'auto';
 
@@ -654,26 +656,32 @@ function stopSpeaking() {
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (_) { /* ignore */ }
 }
 
+const HINGLISH_HINT_RE = /\b(hai|hoon|hu|hun|ho|kya|kyun|kaise|kaisa|mujhe|tum|tumhe|aap|nahi|nai|acha|accha|padhai|karo|karna|batao|yaar|mera|meri|teri|dil|thoda|thodi|bahut|bohot|raha|rahi|aaj|kal|abhi|phir|toh|main|mai)\b/gi;
+
 function browserSpeak(text, mood = 'neutral') {
   try {
     if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     const dev = /[\u0900-\u097F]/.test(text);
-    const hindiVoice = ['swara', 'madhur'].includes(settings.voice) || dev;
-    const indianEnglish = ['neerja', 'neerjaex', 'auto'].includes(settings.voice);
+    const v = settings.voice;
+    const hindiSelected = ['swara', 'madhur', 'swaracute', 'madhurcute'].includes(v);
+    const hinglishHits = (text.match(HINGLISH_HINT_RE) || []).length;
+    const hindiVoice = hindiSelected || dev || (v === 'auto' && hinglishHits >= 2);
+    const indianEnglish = ['neerja', 'neerjaex'].includes(v);
+    const cute = ['ana', 'maisie', 'swaracute', 'madhurcute'].includes(v) || v === 'auto';
     const lang = hindiVoice ? 'hi-IN' : (indianEnglish ? 'en-IN' : 'en-US');
     u.lang = lang;
     try {
       const voices = speechSynthesis.getVoices() || [];
-      const match = voices.find((v) => (v.lang || '').toLowerCase() === lang.toLowerCase()) ||
-        (indianEnglish ? voices.find((v) => /^en[-_]in/i.test(v.lang || '')) : null) ||
-        voices.find((v) => /^en[-_]in/i.test(v.lang || '')) ||
-        voices.find((v) => /^hi/i.test(v.lang || ''));
+      const match = voices.find((x) => (x.lang || '').toLowerCase() === lang.toLowerCase()) ||
+        (indianEnglish ? voices.find((x) => /^en[-_]in/i.test(x.lang || '')) : null) ||
+        voices.find((x) => /^en[-_]in/i.test(x.lang || '')) ||
+        voices.find((x) => /^hi/i.test(x.lang || ''));
       if (match) u.voice = match;
     } catch (_) { /* ignore */ }
     const tone = SPEECH_TONES[mood] || SPEECH_TONES.neutral;
-    u.rate = Math.max(0.7, Math.min(1.25, 0.98 * tone.rate));
-    u.pitch = Math.max(0.8, Math.min(1.3, 1.08 * tone.pitch));
+    u.rate = Math.max(0.7, Math.min(1.3, (cute ? 1.04 : 0.98) * tone.rate));
+    u.pitch = Math.max(0.8, Math.min(1.5, (cute ? 1.22 : 1.08) * tone.pitch));
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   } catch (_) { /* ignore */ }
@@ -731,14 +739,16 @@ function playAudioBlob(blob, token) {
     const url = URL.createObjectURL(blob);
     currentAudioUrl = url;
     const audio = new Audio(url);
+    audio.preload = 'auto';
     currentAudio = audio;
     let settled = false;
+    let started = false;
     const finish = (ok) => {
       if (settled) return;
       settled = true;
       audio.onended = null;
       audio.onerror = null;
-      audio.onpause = null;
+      audio.onplaying = null;
       if (currentAudio === audio) currentAudio = null;
       if (currentAudioDone && currentAudioDone === doneRef) currentAudioDone = null;
       if (currentAudioUrl === url) {
@@ -749,18 +759,30 @@ function playAudioBlob(blob, token) {
     };
     const doneRef = () => finish(false);
     currentAudioDone = doneRef;
+    audio.onplaying = () => { started = true; };
     audio.onended = () => finish(true);
-    audio.onerror = () => finish(false);
-    audio.onpause = () => finish(false);
-    audio.play().catch(() => finish(false));
+    // If audio already started, never fall back to browser voice (that caused double voice).
+    audio.onerror = () => finish(started);
+    audio.play().catch(() => {
+      // Some WebViews reject play() yet still start audio; wait briefly before falling back.
+      setTimeout(() => {
+        if (!started && audio.currentTime < 0.05) finish(false);
+      }, 320);
+    });
   });
 }
+
+let lastSpoken = { key: '', at: 0 };
 
 async function speak(text, force = false, mood = 'neutral') {
   if (!force && !settings.autospeak) return;
   const clean = cleanForSpeech(text);
   if (!clean) return;
   const tone = SPEECH_MOODS.has(mood) ? mood : 'neutral';
+  const dedupeKey = settings.voice + '|' + tone + '|' + clean;
+  const now = Date.now();
+  if (dedupeKey === lastSpoken.key && now - lastSpoken.at < 1200) return;
+  lastSpoken = { key: dedupeKey, at: now };
   stopSpeaking();
   const token = speechToken;
   if (!API) { browserSpeak(clean, tone); return; }
@@ -1675,14 +1697,14 @@ $('voiceSelect').addEventListener('change', (ev) => {
   settings.voice = ev.target.value;
   store.set(SETTINGS_KEY, settings);
   toast('Awaaz set ho gayi');
-  const sample = ['swara', 'madhur', 'neerja', 'neerjaex', 'auto'].includes(settings.voice)
+  const sample = ['swara', 'madhur', 'swaracute', 'madhurcute', 'neerja', 'neerjaex', 'auto'].includes(settings.voice)
     ? 'Namaste! Main Maddie hoon. Aaj hum milkar kuch accha karenge!'
     : 'Hi! I am Maddie. Let us make today a lovely day!';
   speak(sample, true, 'happy');
 });
 $('btnVoiceTest').addEventListener('click', () => {
   const selected = VOICES.find((v) => v.id === settings.voice) || VOICES[0];
-  const sample = ['swara', 'madhur', 'neerja', 'neerjaex', 'auto'].includes(selected.id)
+  const sample = ['swara', 'madhur', 'swaracute', 'madhurcute', 'neerja', 'neerjaex', 'auto'].includes(selected.id)
     ? 'Namaste! Main Maddie hoon. Aaj hum milkar kuch accha karenge!'
     : 'Hi! I am Maddie. Let us make today a lovely day!';
   speak(sample, true, 'happy');
