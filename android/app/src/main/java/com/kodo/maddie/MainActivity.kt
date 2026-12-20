@@ -96,7 +96,6 @@ class MainActivity : Activity() {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGES, arrayOf("hi-IN", "en-IN"))
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Maddie sun rahi hai...")
         try {
             startActivityForResult(intent, VOICE_REQUEST)
