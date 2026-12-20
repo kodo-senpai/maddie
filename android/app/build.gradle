@@ -3,6 +3,10 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def vCode = Integer.parseInt(String.valueOf(project.findProperty('versionCode') ?: '1'))
+def vName = String.valueOf(project.findProperty('versionName') ?: '1.0.0')
+def appUrl = String.valueOf(project.findProperty('maddieAppUrl') ?: 'https://maddie-dtx.pages.dev/app/')
+
 android {
     namespace 'com.kodo.maddie'
     compileSdk 34
@@ -11,9 +15,9 @@ android {
         applicationId "com.kodo.maddie"
         minSdk 23
         targetSdk 34
-        versionCode (project.findProperty('versionCode') ?: '1').toString().toInteger()
-        versionName (project.findProperty('versionName') ?: '1.0.0').toString()
-        buildConfigField "String", "APP_URL", "\"${project.findProperty('maddieAppUrl') ?: 'https://maddie.pages.dev/app/'}\""
+        versionCode vCode
+        versionName vName
+        buildConfigField "String", "APP_URL", "\"${appUrl}\""
     }
 
     buildFeatures {
