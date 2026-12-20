@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#17122b">
+  <meta name="description" content="Maddie — ek chhoti si companion pet jo tumhari baat sunti hai, saath padhai me help karti hai aur kabhi akela nahi chhodti.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Maddie">
+  <title>Maddie — your little companion</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-blobs" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+
+  <!-- HOME -->
+  <main id="home" class="home">
+    <header class="topbar">
+      <div class="brand"><img src="icons/icon-192.png" alt="" class="brand-ico"><span>Maddie</span></div>
+      <div class="top-actions">
+        <button id="btnUpdate" class="pill update-pill hidden" type="button">Update ✨</button>
+        <button id="btnSettings" class="icon-btn" type="button" aria-label="Settings">⚙️</button>
+      </div>
+    </header>
+
+    <section id="stage" class="stage" aria-label="Maddie the pet">
+      <canvas id="petCanvas"></canvas>
+      <img id="petFallback" src="../img/pet.jpg" alt="Maddie" class="pet-fallback hidden">
+      <div id="doodles" class="doodles" aria-hidden="true"></div>
+      <div id="bubble" class="bubble" role="status" aria-live="polite"><span id="bubbleText">Hmm... aaj kya karein?</span></div>
+    </section>
+
+    <section class="actions">
+      <button id="btnChat" class="action primary" type="button">
+        <span class="act-ico">💬</span><span><b>Chat with Maddie</b><small>Baat karo, mic se bhi</small></span>
+      </button>
+      <button id="btnPomo" class="action" type="button">
+        <span class="act-ico">⏳</span><span><b>Pomodoro</b><small>25 min focus, 5 min break</small></span>
+      </button>
+    </section>
+    <p class="hint">Tap Maddie — wo react karegi ✨</p>
+  </main>
+
+  <!-- POMODORO SHEET -->
+  <div id="pomoSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Pomodoro timer">
+    <div class="sheet-card pomo-card">
+      <div class="sheet-head">
+        <h2>Pomodoro</h2>
+        <button class="icon-btn sheet-close" id="pomoClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+          <circle class="ring-fg" id="ringProgress" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <div class="ring-time">
+          <span id="pomoTime">25:00</span>
+          <small id="pomoLabel">Focus time</small>
+        </div>
+      </div>
+      <p id="pomoTip" class="pomo-tip">Main yahin hoon. Tum apna kaam karo, main dhyan rakhti hoon ~</p>
+      <div class="pomo-controls">
+        <button id="pomoStart" class="action primary" type="button">Start</button>
+        <button id="pomoReset" class="action ghost" type="button">Reset</button>
+      </div>
+      <div class="pomo-modes">
+        <button class="chip active" data-mode="focus" type="button">Focus · 25 min</button>
+        <button class="chip" data-mode="break" type="button">Break · 5 min</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHAT SCREEN -->
+  <section id="chatScreen" class="chat hidden" role="dialog" aria-modal="true" aria-label="Chat with Maddie">
+    <header class="chat-head">
+      <img src="icons/icon-192.png" class="mini-pet" alt="Maddie">
+      <div class="chat-id">
+        <b>Maddie</b>
+        <span id="chatStatus">online · tumhari dost</span>
+      </div>
+      <button id="btnVoiceToggle" class="icon-btn" type="button" aria-label="Toggle voice" title="Auto voice">🔊</button>
+      <button id="btnCloseChat" class="icon-btn" type="button" aria-label="Close chat">✕</button>
+    </header>
+    <div id="messages" class="messages"></div>
+    <div id="typing" class="typing hidden" aria-hidden="true">
+      <img src="icons/icon-192.png" class="typing-pet" alt="">
+      <span></span><span></span><span></span>
+    </div>
+    <form id="chatForm" class="chat-input" autocomplete="off">
+      <button type="button" id="btnMic" class="mic-btn" aria-label="Speak">🎤</button>
+      <input id="chatInput" type="text" placeholder="Kuch bhi bolo..." maxlength="1000" enterkeyhint="send" autocomplete="off">
+      <button type="submit" id="btnSend" class="send-btn" aria-label="Send">➤</button>
+    </form>
+  </section>
+
+  <!-- SETTINGS SHEET -->
+  <div id="settingsSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2>Settings</h2>
+        <button class="icon-btn sheet-close" id="settingsClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <label class="field">
+        <span>Maddie ki awaaz</span>
+        <select id="voiceSelect">
+          <option value="auto">Auto (cute)</option>
+          <option value="ana">Ana — cute English</option>
+          <option value="neerja">Neerja — Indian English</option>
+          <option value="swara">Swara — Hindi</option>
+        </select>
+      </label>
+      <label class="field toggle-field">
+        <span>Jawab bol ke sunao</span>
+        <input id="autoSpeak" type="checkbox" checked>
+      </label>
+      <button id="btnClearChat" class="action ghost" type="button">Chat history clear karo</button>
+      <p class="settings-note" id="appVersion">Maddie · web app</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

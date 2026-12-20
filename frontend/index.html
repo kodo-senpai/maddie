@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17122b">
+  <title>Maddie — your little companion</title>
+  <meta name="description" content="Maddie ek chhoti si companion pet hai — baat karo, focus karo, aur kabhi akela mat feel karo.">
+  <link rel="icon" type="image/png" href="img/icon-512.png">
+  <style>
+    :root { --text: #f5f2ff; --muted: #b9b0dd; --purple: #7c68ff; --pink: #ff7aa8; --gold: #ffd166; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(110% 70% at 50% 0%, #37297a 0%, #211848 45%, #120e24 100%);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 16px 40px;
+      overflow-x: hidden;
+    }
+    .blob { position: fixed; border-radius: 50%; filter: blur(60px); opacity: .45; pointer-events: none; z-index: 0; }
+    .b1 { width: 280px; height: 280px; background: #6a4bff; left: -90px; top: 5%; }
+    .b2 { width: 240px; height: 240px; background: #ff5c9d; right: -90px; top: 38%; }
+    .b3 { width: 240px; height: 240px; background: #3e8bff; left: 15%; bottom: -100px; }
+    main { position: relative; z-index: 1; width: 100%; max-width: 460px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .hero {
+      width: min(300px, 76vw);
+      aspect-ratio: 1;
+      border-radius: 34px;
+      overflow: hidden;
+      border: 3px solid rgba(255, 255, 255, .18);
+      box-shadow: 0 26px 60px rgba(0, 0, 0, .5), 0 0 0 10px rgba(124, 104, 255, .12);
+      animation: float 4s ease-in-out infinite;
+      background: #9fdcf5;
+    }
+    .hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    h1 { margin: 22px 0 6px; font-size: 34px; letter-spacing: .5px; }
+    .tag { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.5; }
+    .tag b { color: #fff; }
+    .features { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 18px 0 4px; }
+    .features span {
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .08);
+      border: 1px solid rgba(255, 255, 255, .14);
+      font-size: 12.5px;
+      color: #e6dfff;
+    }
+    .cta { display: flex; flex-direction: column; gap: 12px; width: 100%; margin-top: 22px; }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 17px 18px;
+      border-radius: 22px;
+      font-weight: 800;
+      font-size: 17px;
+      text-decoration: none;
+      transition: transform .15s ease, box-shadow .2s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn.download {
+      background: linear-gradient(135deg, #7c68ff, #5b48d6);
+      color: #fff;
+      box-shadow: 0 16px 36px rgba(92, 72, 214, .55);
+    }
+    .btn.github {
+      background: rgba(255, 255, 255, .07);
+      border: 1px solid rgba(255, 255, 255, .18);
+      color: #fff;
+      font-size: 15px;
+      padding: 14px;
+    }
+    .btn.web { color: var(--muted); font-size: 14px; padding: 10px; text-decoration: underline; }
+    .note { margin-top: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+    .steps { margin-top: 22px; text-align: left; width: 100%; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px; padding: 16px 18px; }
+    .steps h2 { margin: 0 0 10px; font-size: 14px; color: #e6dfff; letter-spacing: .4px; text-transform: uppercase; }
+    .steps ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.8; }
+    .steps b { color: #fff; }
+    footer { margin-top: 26px; color: #8d84b3; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+  <main>
+    <div class="hero">
+      <img src="img/pet.jpg" alt="Maddie — purple hooded little companion">
+    </div>
+    <h1>Maddie</h1>
+    <p class="tag">Tumhari chhoti si <b>companion pet</b> — baat karo, focus karo, aur kabhi akela mat feel karo 💜</p>
+    <div class="features">
+      <span>🗣️ Chat + voice</span>
+      <span>⏳ Pomodoro dost</span>
+      <span>🧸 3D interactive pet</span>
+    </div>
+    <div class="cta">
+      <a class="btn download" href="https://github.com/kodo-senpai/maddie/releases/latest/download/maddie.apk">⬇️ Download APK</a>
+      <a class="btn github" href="https://github.com/kodo-senpai/maddie" target="_blank" rel="noopener">⭐ View on GitHub</a>
+      <a class="btn web" href="/app/">Ya browser me kholo (no install) →</a>
+    </div>
+    <div class="steps">
+      <h2>Kaise shuru karein</h2>
+      <ol>
+        <li><b>Download APK</b> dabao</li>
+        <li>File kholo — phone ek baar <b>"unknown apps allowed"</b> poochhega, wo normal hai. Allow karo.</li>
+        <li>Install karo, home screen pe <b>Maddie</b> icon aa jayega</li>
+        <li>App kholo — bas, Maddie ready hai ✨</li>
+      </ol>
+    </div>
+    <footer>Made with 💜 for you</footer>
+  </main>
+</body>
+</html>
