@@ -8,12 +8,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -23,7 +25,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import kotlin.math.hypot
 
-// Floating Maddie: stays on top of other apps while Maddie is closed/backgrounded.
+// Floating Maddie: a foreground service with an overlay bubble. It stays on top of
+// other apps while Maddie is closed/backgrounded, and hides while Maddie is open.
 class FloatingPetService : Service() {
 
     companion object {
@@ -32,6 +35,12 @@ class FloatingPetService : Service() {
         const val ACTION_STOP = "com.kodo.maddie.action.STOP_PET"
         private const val CHANNEL_ID = "maddie_floating"
         private const val NOTIFICATION_ID = 8821
+        private const val PREFS = "maddie_prefs"
+        private const val KEY_FLOATING = "floating_pet"
+        private const val TAG = "MaddieFloating"
+
+        @Volatile
+        var isRunning: Boolean = false
     }
 
     private var windowManager: WindowManager? = null
@@ -41,23 +50,53 @@ class FloatingPetService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action ?: ACTION_SHOW
+        val wanted = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FLOATING, false)
+        val action = intent?.action ?: run {
+            if (!wanted) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_SHOW
+        }
         if (action == ACTION_STOP) {
             hideOverlay()
             stopSelf()
             return START_NOT_STICKY
         }
-        startForegroundCompat()
+        if (!wanted) {
+            hideOverlay()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        try {
+            startForegroundCompat()
+        } catch (e: Exception) {
+            Log.e(TAG, "startForeground failed: ${e.message}", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (action) {
             ACTION_SHOW -> showOverlay()
             ACTION_HIDE -> hideOverlay()
         }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Task removed from recents: keep the foreground service and bubble alive.
+        val wanted = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FLOATING, false)
+        if (!wanted) {
+            stopSelf()
+        } else if (overlay == null) {
+            showOverlay()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun createNotificationChannel() {
@@ -110,18 +149,23 @@ class FloatingPetService : Service() {
 
     private fun showOverlay() {
         if (overlay != null) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "overlay permission missing, cannot show bubble")
+            return
+        }
         val wm = windowManager ?: return
-        val size = dp(76)
+        val size = dp(84)
         val metrics = resources.displayMetrics
+        val screenW = metrics.widthPixels
+        val screenH = metrics.heightPixels
 
         val container = FrameLayout(this)
         container.setBackgroundResource(R.drawable.bg_floating_pet)
         container.elevation = dp(8).toFloat()
+        container.contentDescription = getString(R.string.app_name)
 
         val pet = ImageView(this)
-        val imgParams = FrameLayout.LayoutParams(size, size)
-        pet.layoutParams = imgParams
+        pet.layoutParams = FrameLayout.LayoutParams(size, size)
         pet.setImageResource(R.drawable.pet_floating)
         pet.scaleType = ImageView.ScaleType.FIT_CENTER
         val pad = dp(4)
@@ -142,8 +186,8 @@ class FloatingPetService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = metrics.widthPixels - size - dp(10)
-            y = (metrics.heightPixels * 0.62f).toInt()
+            x = (screenW - size - dp(8)).coerceAtLeast(0)
+            y = (screenH * 0.6f).toInt().coerceIn(dp(28), (screenH - size - dp(36)).coerceAtLeast(dp(28)))
         }
 
         container.setOnTouchListener(object : View.OnTouchListener {
@@ -163,24 +207,31 @@ class FloatingPetService : Service() {
                         downY = event.rawY
                         downTime = System.currentTimeMillis()
                         moved = false
-                        container.alpha = 0.92f
+                        container.alpha = 0.9f
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dx = event.rawX - downX
                         val dy = event.rawY - downY
-                        if (hypot(dx.toDouble(), dy.toDouble()) > dp(6)) moved = true
-                        p.x = startX + dx.toInt()
-                        p.y = startY + dy.toInt()
+                        if (hypot(dx.toDouble(), dy.toDouble()) > dp(7)) moved = true
+                        p.x = (startX + dx.toInt()).coerceIn(0, (screenW - size).coerceAtLeast(0))
+                        p.y = (startY + dy.toInt()).coerceIn(0, (screenH - size).coerceAtLeast(0))
                         try { wm.updateViewLayout(v, p) } catch (_: Exception) { }
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
                         container.alpha = 1f
-                        if (!moved && System.currentTimeMillis() - downTime < 600) {
-                            openApp()
+                        if (!moved && System.currentTimeMillis() - downTime < 700) {
+                            container.animate()
+                                .scaleX(0.88f).scaleY(0.88f).setDuration(90)
+                                .withEndAction {
+                                    container.scaleX = 1f
+                                    container.scaleY = 1f
+                                    openApp()
+                                }
+                                .start()
                         } else {
-                            snapToEdge(wm, v, p, size, metrics.widthPixels, metrics.heightPixels)
+                            snapToEdge(wm, v, p, size, screenW, screenH)
                         }
                         return true
                     }
@@ -209,7 +260,8 @@ class FloatingPetService : Service() {
             wm.addView(container, p)
             overlay = container
             params = p
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "addView overlay failed: ${e.message}", e)
             anim.cancel()
             pulseAnim = null
         }
@@ -217,10 +269,10 @@ class FloatingPetService : Service() {
 
     private fun snapToEdge(wm: WindowManager, view: View, p: WindowManager.LayoutParams, size: Int, screenW: Int, screenH: Int) {
         val margin = dp(6)
-        p.x = if (p.x + size / 2 < screenW / 2) margin else screenW - size - margin
+        p.x = if (p.x + size / 2 < screenW / 2) margin else (screenW - size - margin).coerceAtLeast(margin)
         val topMin = dp(28)
-        val bottomMax = screenH - size - dp(36)
-        p.y = Math.max(topMin, Math.min(bottomMax, p.y))
+        val bottomMax = (screenH - size - dp(36)).coerceAtLeast(topMin)
+        p.y = p.y.coerceIn(topMin, bottomMax)
         try { wm.updateViewLayout(view, p) } catch (_: Exception) { }
     }
 
@@ -228,7 +280,7 @@ class FloatingPetService : Service() {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         }
-        try { startActivity(intent) } catch (_: Exception) { }
+        try { startActivity(intent) } catch (e: Exception) { Log.w(TAG, "open app failed: ${e.message}") }
     }
 
     private fun hideOverlay() {
@@ -242,6 +294,7 @@ class FloatingPetService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         hideOverlay()
         super.onDestroy()
     }

@@ -13,10 +13,10 @@ Ek cute, smart companion pet app: 20 super-res expressions, chat + voice, smart 
 | --- | --- |
 | 20 expression clips (4x super-resolution + transparent background) | `frontend/app/clips/*.webp` |
 | Warm game-style home: level, energy, bond, daily missions, side buttons, dock | `frontend/app/index.html`, `style.css`, `app.js` |
-| Interactive pet: tap reactions, pointer tilt, flying clip stickers, idle lines | `frontend/app/app.js` |
+| Interactive pet: tap (voice + reaction), double-tap party, long-press cuddle, petting swipe, pointer tilt, flying clip stickers, idle lines | `frontend/app/app.js` |
 | Chat + mic + auto voice + smart quick replies + app actions | `frontend/app/app.js` |
-| Smart brain: memory of name/likes/exam, actions (focus, breathe, gift, mood), useful Hinglish replies | `worker/src/index.js` |
-| 11 Edge TTS voices (Ana, Maisie, Ava, Emma, Jenny, Aria, Michelle, Neerja, Neerja Expressive, Swara, Madhur) + fallback | `worker/src/index.js`, `tts.js`, `drm.js` |
+| Smart brain: memory of name/likes/exam, actions (focus, breathe, gift, mood), useful Hinglish replies, long chapter explanations (up to 4096 output tokens, ~3,500+ chars) | `worker/src/index.js` |
+| 11 Edge TTS voices (Ana, Maisie, Ava, Emma, Jenny, Aria, Michelle, Neerja, Neerja Expressive, Swara, Madhur) + fallback; long replies chunked and read aloud smoothly | `worker/src/index.js`, `tts.js`, `drm.js`, `frontend/app/app.js` |
 | Smart Pomodoro: focus/short/long break, 4-session round, task name, 15/25/40/50 min presets, daily stats, chime + notification | `frontend/app/app.js` |
 | Breathe exercise (4-4-6, 3 rounds) + mood check-in + gift + daily missions + bond/XP/levels | `frontend/app/app.js` |
 | "Yaadein" memory sheet (see/forget what Maddie remembers) | `frontend/app/app.js` |
@@ -42,12 +42,14 @@ Cloudflare Worker  https://maddie-api.kodo-senpai.workers.dev
 ## Floating pet (APK)
 
 1. App kholo → **Settings → Floating pet** on karo.
-2. Phone ek baar "Display over other apps / Anya apps ke upar dikhayein" permission maangega — allow karo (Android 13+ pe notification permission bhi).
-3. App band ya background me karo — Maddie ka chhota floating bubble screen par rahega.
+2. Phone ek baar "Display over other apps / Anya apps ke upar dikhayein" permission maangega — allow karo (Android 13+ pe notification permission bhi allow karo).
+3. Wapas app me aao — toggle ON dikhega. Ab Home dabao ya app band karo — Maddie ka floating bubble screen par aa jayega.
 4. Bubble ko drag karke edge par le jao, ya tap karke wapas app kholo.
 5. Band karna ho to Settings me toggle off karo, ya notification me "Band karo" dabao.
 
-Floating pet WebView overlay permission + foreground service use karta hai (`SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`).
+Floating pet foreground service use karta hai (`SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`). Service app khulte hi foreground me start hoti hai, isliye Android 12+ ke background-start restriction se bubble nahi rukta; app band hone par sirf overlay show hota hai.
+
+**Agar bubble na dikhe:** Settings → Apps → Maddie → Battery → **Unrestricted** karo, aur OEM phones (Xiaomi/Oppo/Vivo/Samsung) me **Autostart** allow karo. Notification me "Maddie tumhare saath hai" dikhna chahiye — wahi service ke chalne ki pehchaan hai.
 
 ## Voice list
 
@@ -74,7 +76,7 @@ Edge TTS unofficial hai; agar fail ho to Google TTS, phir phone ka speechSynthes
 
 - Guard: `X-Maddie-Client: maddie-pwa-v1` header + allowed origin (`*.pages.dev`, localhost). Baaki 403.
 - Rate limit per IP per minute: chat 20, TTS 60 (KV me count, 429 on limit).
-- Chat: max 16 messages, 1500 chars each, 420 output tokens; memory max 12 facts. TTS: max 450 chars.
+- Chat: max 16 messages, 4000 chars each, 4096 output tokens, reply up to 8000 chars; memory max 12 facts. TTS: max 450 chars per request; frontend long reply ko ~180-char chunks me todkar ek ke baad ek play karta hai.
 
 ## Local development
 

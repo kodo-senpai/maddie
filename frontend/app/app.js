@@ -224,39 +224,95 @@ function pick(arr, avoid) {
   return v;
 }
 
-// pointer parallax + tap reactions
+// pointer parallax + touch interactions (tap, double-tap, cuddle, petting)
 const stage = $('stage');
 let pointerDown = null;
 let lastTapLine = '';
+let lastTapAt = 0;
+let holdTimer = 0;
+let lastPetBond = 0;
+
+const CUDDLE_LINES = [
+  'Awww... cuddle! Main pyaar se bhar gayi 💜',
+  'Hehe, pakad liya! Main tumhare saath hoon ~',
+  'Mmm... cuddle accha lagta hai. Thoda aur karo na 💕',
+  'Meri favourite jagah? Tumhari godi me 🥰',
+  'Itna pyaar? Main sharm gayi yaar 😳💜'
+];
+const DOUBLE_LINES = [
+  'Double tap! Party time! 🎉',
+  'Wohoo! Do baar tap? Main double excited hoon ✨',
+  'Heyy! Slow down, main ghoom rahi hoon 😵💫✨',
+  'Dugna pyaar mila! Thank you thank you ~ 🥳'
+];
+const PETTING_LINES = [
+  'Hehe, petting acchi lagti hai ~',
+  'Aur sar pe haath phirao na, thoda idhar... 😌',
+  'Purrr... main ek happy Maddie hoon 💜',
+  'Yahi chahiye tha mujhe. Tum best ho ~'
+];
+let lastCuddleLine = '';
+let lastDoubleLine = '';
+let lastPettingLine = '';
 
 function tiltFromPoint(ev) {
   const rect = stage.getBoundingClientRect();
   const nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
   const ny = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height) * 2 - 1));
-  $('petTilt').style.transform = `translate3d(${(nx * -8).toFixed(1)}px, ${(ny * -5).toFixed(1)}px, 0) rotate(${(nx * 4).toFixed(2)}deg)`;
+  $('petTilt').style.transform = `translate3d(${(nx * -10).toFixed(1)}px, ${(ny * -6).toFixed(1)}px, 0) rotate(${(nx * 5).toFixed(2)}deg) scale(${(1 - ny * 0.025).toFixed(3)})`;
 }
-function resetTilt() { $('petTilt').style.transform = 'translate3d(0, 0, 0) rotate(0deg)'; }
+function resetTilt() { $('petTilt').style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)'; }
+
+function clearHold() {
+  clearTimeout(holdTimer);
+  holdTimer = 0;
+}
 
 stage.addEventListener('pointerdown', (ev) => {
-  pointerDown = { x: ev.clientX, y: ev.clientY, t: Date.now(), moved: false };
+  pointerDown = { x: ev.clientX, y: ev.clientY, lastX: ev.clientX, lastY: ev.clientY, t: Date.now(), moved: false, stroke: 0, petting: false, longFired: false };
   tiltFromPoint(ev);
+  clearHold();
+  holdTimer = setTimeout(() => {
+    if (pointerDown && !pointerDown.moved && !pointerDown.longFired) {
+      pointerDown.longFired = true;
+      cuddlePet();
+    }
+  }, 620);
 });
 stage.addEventListener('pointermove', (ev) => {
   if (!pointerDown) return;
-  if (Math.hypot(ev.clientX - pointerDown.x, ev.clientY - pointerDown.y) > 12) pointerDown.moved = true;
+  const d = pointerDown;
+  if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 14) { d.moved = true; clearHold(); }
+  d.stroke += Math.hypot(ev.clientX - d.lastX, ev.clientY - d.lastY);
+  d.lastX = ev.clientX;
+  d.lastY = ev.clientY;
   tiltFromPoint(ev);
+  if (!d.petting && d.stroke > 95 && !d.longFired) {
+    d.petting = true;
+    pettingReact();
+  }
 });
 stage.addEventListener('pointerup', (ev) => {
+  clearHold();
   if (!pointerDown) return;
   const d = pointerDown;
   pointerDown = null;
   resetTilt();
   const rect = stage.getBoundingClientRect();
   const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
-  if (!d.moved && inside && Date.now() - d.t < 700) reactToTap();
-  else if (!d.moved && inside) reactToTap();
+  if (d.longFired) return;
+  if (!d.moved && inside) {
+    const now = Date.now();
+    if (now - lastTapAt < 330) {
+      lastTapAt = 0;
+      doubleTapReact();
+    } else {
+      lastTapAt = now;
+      reactToTap();
+    }
+  }
 });
-stage.addEventListener('pointercancel', () => { pointerDown = null; resetTilt(); });
+stage.addEventListener('pointercancel', () => { clearHold(); pointerDown = null; resetTilt(); });
 stage.addEventListener('pointerleave', () => { if (!pointerDown) resetTilt(); });
 
 function petBoing() {
@@ -267,20 +323,73 @@ function petBoing() {
   setTimeout(() => actor.classList.remove('boing'), 760);
 }
 
+function tapBondReward() {
+  const now = Date.now();
+  if (now - lastPetBond < 15000) return;
+  lastPetBond = now;
+  addBond(1);
+  addXp(1);
+}
+
+function petLineVoice(line, ms = 3200) {
+  bubble(line, ms);
+  speak(line, true);
+}
+
 function reactToTap() {
   if (chatOpen) return;
-  if (Date.now() - lastGift < 250) return;
+  if (Date.now() - lastGift < 180) return;
   const clip = pick(TAP_CLIPS, currentClip);
   reactClip(clip, 3800);
   petBoing();
   spawnSticker(clip);
   setTimeout(() => spawnSticker(pick(['sparkle', 'love', 'starstruck', 'happy'], clip)), 160);
-  if (Math.random() < 0.8) {
-    const line = pick(TAP_LINES, lastTapLine);
-    lastTapLine = line;
-    bubble(line, 2700);
-  }
+  const line = pick(TAP_LINES, lastTapLine);
+  lastTapLine = line;
+  petLineVoice(line, 3200);
+  tapBondReward();
   try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) { /* ignore */ }
+}
+
+function doubleTapReact() {
+  if (chatOpen) return;
+  const clip = pick(['excited', 'starstruck', 'sparkle'], currentClip);
+  reactClip(clip, 3600);
+  petBoing();
+  spawnSticker('starstruck');
+  setTimeout(() => spawnSticker('happy'), 140);
+  setTimeout(() => spawnSticker('sparkle'), 280);
+  const line = pick(DOUBLE_LINES, lastDoubleLine);
+  lastDoubleLine = line;
+  petLineVoice(line, 3400);
+  tapBondReward();
+  try { if (navigator.vibrate) navigator.vibrate([8, 30, 8]); } catch (_) { /* ignore */ }
+}
+
+function cuddlePet() {
+  if (chatOpen) return;
+  const clip = pick(['love', 'shy', 'content'], currentClip);
+  reactClip(clip, 4400);
+  petBoing();
+  spawnSticker('love');
+  setTimeout(() => spawnSticker('sparkle'), 150);
+  const line = pick(CUDDLE_LINES, lastCuddleLine);
+  lastCuddleLine = line;
+  petLineVoice(line, 3600);
+  tapBondReward();
+  try { if (navigator.vibrate) navigator.vibrate([12, 40, 12]); } catch (_) { /* ignore */ }
+}
+
+function pettingReact() {
+  if (chatOpen) return;
+  const clip = pick(['happy', 'content', 'love'], currentClip);
+  reactClip(clip, 3200);
+  spawnSticker('love');
+  spawnSticker('sparkle');
+  const line = pick(PETTING_LINES, lastPettingLine);
+  lastPettingLine = line;
+  petLineVoice(line, 3200);
+  tapBondReward();
 }
 
 // ---------- game stats + daily missions ----------
@@ -479,18 +588,28 @@ function renderMemory() {
   });
 }
 
-// ---------- speech ----------
+// ---------- speech (chunked for long chapter answers) ----------
 let currentAudio = null;
 let currentAudioUrl = '';
+let currentAudioDone = null;
+let speechToken = 0;
 const audioCache = new Map();
+const SPEECH_CHUNK = 180;
 
 function stopSpeaking() {
+  speechToken++;
   if (currentAudio) {
-    try { currentAudio.pause(); } catch (_) { /* ignore */ }
+    const audio = currentAudio;
     currentAudio = null;
+    try { audio.pause(); } catch (_) { /* ignore */ }
+  }
+  if (currentAudioDone) {
+    const done = currentAudioDone;
+    currentAudioDone = null;
+    try { done(); } catch (_) { /* ignore */ }
   }
   if (currentAudioUrl) {
-    URL.revokeObjectURL(currentAudioUrl);
+    try { URL.revokeObjectURL(currentAudioUrl); } catch (_) { /* ignore */ }
     currentAudioUrl = '';
   }
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (_) { /* ignore */ }
@@ -509,34 +628,108 @@ function browserSpeak(text) {
   } catch (_) { /* ignore */ }
 }
 
+function chunkSpeech(text) {
+  const parts = text.match(/[^.!?\u0964\n]+[.!?\u0964\n]*/g) || [text];
+  const chunks = [];
+  let cur = '';
+  const pushWrapped = (p) => {
+    let line = '';
+    p.split(/\s+/).forEach((w) => {
+      if (!w) return;
+      if (line && (line + ' ' + w).length > SPEECH_CHUNK) { chunks.push(line); line = w; }
+      else line = line ? line + ' ' + w : w;
+    });
+    if (line) cur = line;
+  };
+  for (const raw of parts) {
+    const p = raw.trim();
+    if (!p) continue;
+    if (p.length > SPEECH_CHUNK) {
+      if (cur) { chunks.push(cur); cur = ''; }
+      pushWrapped(p);
+    } else if ((cur + ' ' + p).trim().length > SPEECH_CHUNK) {
+      if (cur) chunks.push(cur);
+      cur = p;
+    } else {
+      cur = cur ? cur + ' ' + p : p;
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks.length ? chunks : [text];
+}
+
+async function fetchTtsChunk(text) {
+  const key = settings.voice + '|' + text;
+  let blob = audioCache.get(key);
+  if (blob) {
+    audioCache.delete(key);
+    audioCache.set(key, blob);
+    return blob;
+  }
+  const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(settings.voice)}`, { headers: CLIENT_HEADERS });
+  if (!res.ok) throw new Error('tts_' + res.status);
+  blob = await res.blob();
+  if (blob.size < 200) throw new Error('tts_small');
+  if (audioCache.size > 80) audioCache.delete(audioCache.keys().next().value);
+  audioCache.set(key, blob);
+  return blob;
+}
+
+function playAudioBlob(blob, token) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    currentAudioUrl = url;
+    const audio = new Audio(url);
+    currentAudio = audio;
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      audio.onended = null;
+      audio.onerror = null;
+      audio.onpause = null;
+      if (currentAudio === audio) currentAudio = null;
+      if (currentAudioDone && currentAudioDone === doneRef) currentAudioDone = null;
+      if (currentAudioUrl === url) {
+        try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ }
+        currentAudioUrl = '';
+      }
+      resolve(!!ok && token === speechToken);
+    };
+    const doneRef = () => finish(false);
+    currentAudioDone = doneRef;
+    audio.onended = () => finish(true);
+    audio.onerror = () => finish(false);
+    audio.onpause = () => finish(false);
+    audio.play().catch(() => finish(false));
+  });
+}
+
 async function speak(text, force = false) {
   if (!force && !settings.autospeak) return;
   const clean = String(text || '').replace(/[*_`#~]/g, '').replace(/\s+/g, ' ').trim();
   if (!clean) return;
   stopSpeaking();
+  const token = speechToken;
   if (!API) { browserSpeak(clean); return; }
-  const key = settings.voice + '|' + clean;
-  try {
-    let blob = audioCache.get(key);
-    if (!blob) {
-      const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(clean)}&voice=${encodeURIComponent(settings.voice)}`, { headers: CLIENT_HEADERS });
-      if (!res.ok) throw new Error('tts_' + res.status);
-      blob = await res.blob();
-      if (blob.size < 200) throw new Error('tts_small');
-      if (audioCache.size > 40) audioCache.delete(audioCache.keys().next().value);
-      audioCache.set(key, blob);
+  const chunks = chunkSpeech(clean);
+  const prep = (p) => p.then((blob) => ({ ok: true, blob })).catch((error) => ({ ok: false, error }));
+  let nextPromise = prep(fetchTtsChunk(chunks[0]));
+  for (let i = 0; i < chunks.length; i++) {
+    if (token !== speechToken) return;
+    const cur = await nextPromise;
+    if (token !== speechToken) return;
+    if (!cur.ok) {
+      browserSpeak(chunks.slice(i).join(' '));
+      return;
     }
-    const url = URL.createObjectURL(blob);
-    currentAudioUrl = url;
-    const audio = new Audio(url);
-    currentAudio = audio;
-    audio.onended = () => {
-      if (currentAudio === audio) currentAudio = null;
-      if (currentAudioUrl === url) { URL.revokeObjectURL(url); currentAudioUrl = ''; }
-    };
-    await audio.play();
-  } catch (_) {
-    browserSpeak(clean);
+    if (i + 1 < chunks.length) nextPromise = prep(fetchTtsChunk(chunks[i + 1]));
+    const ok = await playAudioBlob(cur.blob, token);
+    if (token !== speechToken) return;
+    if (!ok) {
+      browserSpeak(chunks.slice(i).join(' '));
+      return;
+    }
   }
 }
 
@@ -751,7 +944,7 @@ async function sendMessage(rawText) {
   if (!text || sending) return;
   sending = true;
   extractMemory(text);
-  const userMsg = { role: 'user', content: text.slice(0, 1000), ts: Date.now() };
+  const userMsg = { role: 'user', content: text.slice(0, 4000), ts: Date.now() };
   history.push(userMsg);
   store.set(CHAT_KEY, history.slice(-100));
   const w = messagesEl.querySelector('.welcome');
@@ -797,7 +990,8 @@ async function sendMessage(rawText) {
   if (petMsg.action && petMsg.action !== 'none') addActionEl(petMsg.action);
   scrollChat();
   setMood(petMsg.mood);
-  bubble(petMsg.content, 4200);
+  const shortLine = petMsg.content.length > 150 ? petMsg.content.slice(0, 150).trimEnd() + '…' : petMsg.content;
+  bubble(shortLine, 4200);
   speak(petMsg.content);
   bumpDay('chat');
   if (petMsg.action && petMsg.action !== 'none') {
@@ -1287,7 +1481,9 @@ function giftPet() {
   spawnSticker('love');
   spawnSticker('happy');
   petBoing();
-  bubble(pick(['Yayy! Treat mil gayi! Tum best ho ~', 'Awww! Thank you! Main tumhe aur pyaar karti hoon 💜', 'Nom nom! Ab main double energy se tumhare saath hoon ✨']), 3600);
+  const line = pick(['Yayy! Treat mil gayi! Tum best ho ~', 'Awww! Thank you! Main tumhe aur pyaar karti hoon 💜', 'Nom nom! Ab main double energy se tumhare saath hoon ✨']);
+  bubble(line, 3600);
+  speak(line, true);
   toast('Treat diya! +10 ✦');
   try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) { /* ignore */ }
 }

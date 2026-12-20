@@ -269,6 +269,7 @@ img { -webkit-user-drag: none; }
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .pet-actor {
   width: 100%;

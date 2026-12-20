@@ -8,8 +8,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.util.Log
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -25,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
 
     companion object {
+        private const val TAG = "MaddieMain"
         private const val VOICE_REQUEST = 77
         private const val AUDIO_PERMISSION_REQUEST = 55
         private const val NOTIFICATION_REQUEST = 66
@@ -35,6 +39,8 @@ class MainActivity : Activity() {
     }
 
     private var pendingFloatingPermission = false
+    private var permissionChecks = 0
+    private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -119,25 +125,32 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean(KEY_FLOATING, enabled).apply()
             runOnUiThread {
                 if (!enabled) {
+                    pendingFloatingPermission = false
+                    permissionChecks = 0
                     stopFloatingService()
+                    notifyFloating(false)
                     return@runOnUiThread
                 }
                 if (!canDrawOverlay()) {
                     pendingFloatingPermission = true
+                    permissionChecks = 0
                     try {
                         val intent = Intent(
                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                             Uri.parse("package:$packageName")
                         )
                         startActivity(intent)
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        Log.w(TAG, "overlay settings failed: ${e.message}")
                         pendingFloatingPermission = false
                         prefs.edit().putBoolean(KEY_FLOATING, false).apply()
                         notifyFloating(false)
                     }
                 } else {
+                    pendingFloatingPermission = false
                     requestNotificationPermissionIfNeeded()
                     startFloatingService(hideOverlayNow = true)
+                    notifyFloating(true)
                 }
             }
             return enabled
@@ -161,6 +174,7 @@ class MainActivity : Activity() {
     }
 
     private fun notifyFloating(on: Boolean) {
+        if (isFinishing || isDestroyed) return
         web.evaluateJavascript(
             "window.onFloatingChange && window.onFloatingChange(${if (on) "true" else "false"})",
             null
@@ -175,12 +189,29 @@ class MainActivity : Activity() {
         }
     }
 
+    // Start the foreground service while the app is in foreground (allowed on Android 12+).
+    // Later show/hide commands go to the already-running service via startService().
     private fun startFloatingService(hideOverlayNow: Boolean) {
-        val intent = Intent(this, FloatingPetService::class.java)
-        intent.action = if (hideOverlayNow) FloatingPetService.ACTION_HIDE else FloatingPetService.ACTION_SHOW
+        val action = if (hideOverlayNow) FloatingPetService.ACTION_HIDE else FloatingPetService.ACTION_SHOW
+        val intent = Intent(this, FloatingPetService::class.java).setAction(action)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        } catch (_: Exception) { }
+            if (FloatingPetService.isRunning) {
+                startService(intent)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "floating command $action failed: ${e.message}")
+            if (!FloatingPetService.isRunning) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                } catch (e2: Exception) {
+                    Log.e(TAG, "floating service start failed: ${e2.message}")
+                }
+            }
+        }
     }
 
     private fun stopFloatingService() {
@@ -189,9 +220,49 @@ class MainActivity : Activity() {
         } catch (_: Exception) { }
     }
 
+    private fun showFloatingIfEnabled() {
+        if (prefs.getBoolean(KEY_FLOATING, false) && canDrawOverlay()) {
+            startFloatingService(hideOverlayNow = false)
+        }
+    }
+
+    // Called while activity is resumed/focused: if the user just came back from overlay
+    // settings, wait a moment for the permission to settle, then start the service.
+    private fun syncFloatingState() {
+        val wanted = prefs.getBoolean(KEY_FLOATING, false)
+        if (!wanted) {
+            notifyFloating(false)
+            return
+        }
+        if (canDrawOverlay()) {
+            pendingFloatingPermission = false
+            permissionChecks = 0
+            requestNotificationPermissionIfNeeded()
+            startFloatingService(hideOverlayNow = true)
+            notifyFloating(true)
+            return
+        }
+        if (pendingFloatingPermission) {
+            if (permissionChecks < 3) {
+                permissionChecks += 1
+                handler.postDelayed({
+                    if (!isFinishing && !isDestroyed) syncFloatingState()
+                }, 700)
+            } else {
+                pendingFloatingPermission = false
+                permissionChecks = 0
+                prefs.edit().putBoolean(KEY_FLOATING, false).apply()
+                notifyFloating(false)
+            }
+        } else {
+            prefs.edit().putBoolean(KEY_FLOATING, false).apply()
+            notifyFloating(false)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
-        // Keep the foreground service alive, but hide the bubble while the app is open.
+        // Keep the foreground service alive while enabled, but hide the bubble in app.
         if (prefs.getBoolean(KEY_FLOATING, false) && canDrawOverlay()) {
             startFloatingService(hideOverlayNow = true)
         }
@@ -199,30 +270,22 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (pendingFloatingPermission) {
-            pendingFloatingPermission = false
-            val allowed = canDrawOverlay()
-            val wanted = prefs.getBoolean(KEY_FLOATING, false)
-            if (allowed && wanted) {
-                requestNotificationPermissionIfNeeded()
-                startFloatingService(hideOverlayNow = true)
-                notifyFloating(true)
-            } else {
-                prefs.edit().putBoolean(KEY_FLOATING, false).apply()
-                notifyFloating(false)
-            }
-        }
+        syncFloatingState()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) syncFloatingState()
     }
 
     override fun onStop() {
         super.onStop()
         // App went to background or was closed: show the floating pet.
-        if (prefs.getBoolean(KEY_FLOATING, false) && canDrawOverlay()) {
-            startFloatingService(hideOverlayNow = false)
-        }
+        showFloatingIfEnabled()
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         web.destroy()
         super.onDestroy()
     }
