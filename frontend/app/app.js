@@ -25,6 +25,29 @@ const SETTINGS_KEY = 'maddie.settings.v1';
 const POMO_KEY = 'maddie.pomo.v1';
 const GAME_KEY = 'maddie.game.v1';
 const MEMORY_KEY = 'maddie.memory.v1';
+const PERSONA_KEY = 'maddie.persona.v1';
+const EXAM_KEY = 'maddie.exam.v1';
+const DIARY_KEY = 'maddie.diary.v1';
+const MOODS_KEY = 'maddie.moods.v1';
+const GIFTS_KEY = 'maddie.gifts.v1';
+const DREAM_KEY = 'maddie.dream.v1';
+
+const PERSONAS = {
+  maddie: {
+    id: 'maddie', name: 'Maddie', icon: '❄', tag: 'Cold · yellow hoodie',
+    status: 'online · thodi cold par tumhari hai',
+    autoLabel: 'Auto — Maddie: cold Hindi + cool English (default)'
+  },
+  raven: {
+    id: 'raven', name: 'Raven', icon: '✦', tag: 'Warm · purple hoodie',
+    status: 'online · tumhari pyaari dost',
+    autoLabel: 'Auto — Raven: cute Hindi + cute English (default)'
+  }
+};
+let persona = store.get(PERSONA_KEY, 'maddie');
+if (!PERSONAS[persona]) persona = 'maddie';
+function currentPersona() { return PERSONAS[persona] || PERSONAS.maddie; }
+function personaName() { return currentPersona().name; }
 
 let settings = Object.assign({
   voice: 'auto', autospeak: true,
@@ -34,6 +57,21 @@ settings.pomoFocus = [15, 25, 40, 50].includes(Number(settings.pomoFocus)) ? Num
 settings.pomoBreak = [5, 10, 15].includes(Number(settings.pomoBreak)) ? Number(settings.pomoBreak) : 5;
 settings.pomoLong = [10, 15, 20, 25].includes(Number(settings.pomoLong)) ? Number(settings.pomoLong) : 15;
 if (typeof settings.pomoTask !== 'string') settings.pomoTask = '';
+// Each personality gets its own voice setting; defaults are different (Maddie cold, Raven cute).
+if (!settings.personaVoicesV2) {
+  settings.voices = { maddie: 'auto', raven: 'auto' };
+  settings.personaVoicesV2 = true;
+}
+if (!settings.voices || typeof settings.voices !== 'object') settings.voices = { maddie: 'auto', raven: 'auto' };
+function currentVoice() {
+  const v = settings.voices && settings.voices[persona];
+  return typeof v === 'string' && v ? v : 'auto';
+}
+function setCurrentVoice(v) {
+  settings.voices = settings.voices || {};
+  settings.voices[persona] = v;
+  settings.voice = v;
+}
 
 let history = store.get(CHAT_KEY, []);
 if (!Array.isArray(history)) history = [];
@@ -51,14 +89,72 @@ const VOICES = [
   { id: 'jenny', group: 'English', label: 'Jenny · sweet US voice' },
   { id: 'aria', group: 'English', label: 'Aria · expressive US voice' },
   { id: 'michelle', group: 'English', label: 'Michelle · gentle US voice' },
-  { id: 'swaracute', group: 'Cute Hindi', label: 'Swara Cute · pyaari Hindi (female)' },
-  { id: 'madhurcute', group: 'Cute Hindi', label: 'Madhur Cute · pyaari Hindi (male)' },
+  { id: 'swaracute', group: 'Raven Cute Hindi', label: 'Swara Cute · pyaari Hindi (female)' },
+  { id: 'madhurcute', group: 'Raven Cute Hindi', label: 'Madhur Cute · pyaari Hindi (male)' },
+  { id: 'swaracold', group: 'Maddie Cold', label: 'Swara Cold · shaant, thodi cold Hindi (female)' },
+  { id: 'madhurcold', group: 'Maddie Cold', label: 'Madhur Cold · calm, deep Hindi (male)' },
+  { id: 'avacold', group: 'Maddie Cold', label: 'Ava Cold · cool, clear English (female)' },
+  { id: 'emmacold', group: 'Maddie Cold', label: 'Emma Cold · composed English (female)' },
+  { id: 'neerjacold', group: 'Maddie Cold', label: 'Neerja Cold · cool Indian English (female)' },
   { id: 'neerja', group: 'Indian voices', label: 'Neerja · Indian English' },
   { id: 'neerjaex', group: 'Indian voices', label: 'Neerja Expressive · Indian English' },
   { id: 'swara', group: 'Indian voices', label: 'Swara · natural Hindi' },
   { id: 'madhur', group: 'Indian voices', label: 'Madhur · natural Hindi (male)' }
 ];
-if (!VOICES.some((v) => v.id === settings.voice)) settings.voice = 'auto';
+if (!VOICES.some((v) => v.id === currentVoice())) setCurrentVoice('auto');
+
+// ---------- extra state: exam, gifts, diary, moods, dream, ambient ----------
+let exam = Object.assign({ name: '', date: '', subject: '', celebrated: false, wakeCelebrated: '' }, store.get(EXAM_KEY, {}));
+if (typeof exam.name !== 'string') exam.name = '';
+if (typeof exam.date !== 'string') exam.date = '';
+if (typeof exam.subject !== 'string') exam.subject = '';
+let diaryEntries = store.get(DIARY_KEY, []);
+if (!Array.isArray(diaryEntries)) diaryEntries = [];
+diaryEntries = diaryEntries.filter((e) => e && typeof e.text === 'string' && e.text.trim()).slice(-14);
+let moodLog = store.get(MOODS_KEY, []);
+if (!Array.isArray(moodLog)) moodLog = [];
+moodLog = moodLog.filter((e) => e && typeof e.mood === 'string').slice(-60);
+let giftState = Object.assign({ owned: [], active: {}, theme: '' }, store.get(GIFTS_KEY, {}));
+if (!Array.isArray(giftState.owned)) giftState.owned = [];
+if (!giftState.active || typeof giftState.active !== 'object') giftState.active = {};
+let dreamState = Object.assign({ lastDreamDate: '', lastSeenAt: 0, sulkyShownDate: '' }, store.get(DREAM_KEY, {}));
+let batteryInfo = { level: null, charging: false };
+
+function bondLevel() {
+  const bond = game && Number.isFinite(Number(game.bond)) ? Number(game.bond) : 120;
+  return Math.max(1, Math.floor(bond / 100));
+}
+function bondStage() {
+  const lv = bondLevel();
+  return lv >= 11 ? 2 : lv >= 6 ? 1 : 0;
+}
+function stageLabel() {
+  return ['Shy & Cute', 'Playful & Teasing', 'Deep & Protective'][bondStage()];
+}
+function stageKey() { return ['shy', 'playful', 'deep'][bondStage()]; }
+
+function examDateObj() {
+  if (!exam.date) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(exam.date);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59);
+}
+function daysUntilExam() {
+  const d = examDateObj();
+  if (!d) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.round((target - today) / 86400000);
+}
+function panicActive() {
+  const d = daysUntilExam();
+  return !!(exam.name && d !== null && d >= 0 && d <= 7);
+}
+function celebrateActive() {
+  const d = daysUntilExam();
+  return !!(exam.name && d !== null && d < 0 && !exam.celebrated);
+}
 
 // ---------- toast ----------
 let toastTimer = 0;
@@ -113,7 +209,7 @@ let currentClip = 'neutral';
 let moodToken = 0;
 let clipRevertTimer = 0;
 
-function clipUrl(name) { return 'clips/' + name + '.webp'; }
+function clipUrl(name) { return 'clips/' + persona + '/' + name + '.webp'; }
 
 function setPetClip(name) {
   if (!CLIP_NAMES.includes(name)) name = 'neutral';
@@ -123,12 +219,21 @@ function setPetClip(name) {
   if (!img.src.endsWith('/' + want)) img.src = want;
 }
 
+function panicMoodClip(mood, avoid) {
+  if (!panicActive()) return null;
+  if (['happy', 'excited', 'love', 'playful', 'starstruck'].includes(mood)) {
+    return pick(['angry', 'annoyed', 'thinking', 'sad', 'neutral'], avoid);
+  }
+  return null;
+}
+
 function setMood(mood, opts = {}) {
   if (!MOOD_CLIPS[mood]) mood = 'neutral';
   baseMood = mood;
   clearTimeout(clipRevertTimer);
   moodToken++;
-  const clip = pick(MOOD_CLIPS[mood], currentClip);
+  const forced = panicMoodClip(mood, currentClip);
+  const clip = forced || pick(MOOD_CLIPS[mood], currentClip);
   setPetClip(clip);
   if (opts.stickers !== false) spawnStickersForMood(mood, opts.extra ?? 1);
 }
@@ -139,8 +244,17 @@ function reactClip(name, ms = 4200) {
   setPetClip(name);
   clipRevertTimer = setTimeout(() => {
     if (token !== moodToken) return;
-    setPetClip(pick(MOOD_CLIPS[baseMood] || MOOD_CLIPS.neutral, currentClip));
+    const forced = panicMoodClip(baseMood, currentClip);
+    setPetClip(forced || pick(MOOD_CLIPS[baseMood] || MOOD_CLIPS.neutral, currentClip));
   }, ms);
+}
+
+function markActive() {
+  const now = Date.now();
+  if (game) { game.lastSeenAt = now; saveGame(); }
+  dreamState.lastSeenAt = now;
+  store.set(DREAM_KEY, dreamState);
+  updateShadowConfig();
 }
 
 function spawnSticker(name) {
@@ -257,6 +371,104 @@ let lastCuddleLine = '';
 let lastDoubleLine = '';
 let lastPettingLine = '';
 
+// Bond-based personality evolution: Lv 1-5 shy/cute, Lv 6-10 playful/teasing, Lv 11+ deep/protective.
+const MADDIE_LINES = {
+  idle: [
+    ['Paani peeya? ... bas poochh rahi hoon.', 'Padhai ho rahi hai? Main dekh rahi hoon.', 'Itna chup kyu ho? Kuch hua?', 'Main yahin hoon. Baat karni ho to bolo.', 'Aankhein thodi rest de lo. Main hoon na.'],
+    ['Oye. Phir se phone? Thoda kaam bhi karo.', 'Tumhe dekh rahi hoon... bas thoda.', 'Bore ho rahe ho? Main thodi better company hoon.', 'Itna aaraam? Chal, ek chhota kaam karo.'],
+    ['Main hamesha yahin rahungi. Tumhe kuch nahi hoga.', 'Kisi aur se zyada main samajhti hoon tumhe. Yaad rakhna.', 'Jab mann bhaari ho to seedha mere paas aana. Main hoon na.', 'Tum meri ho. Isliye apna khayal theek se rakhna.']
+  ],
+  tap: [
+    ['...kya hai?', 'Hmm. Bina baat ke tap?', '...haath hatao.', 'Thodi sharam aati hai mujhe.', 'Bas... dekh rahi hoon.'],
+    ['Aur tap karo, aur main ignore karungi.', 'Hmm. Himmat hai tum me.', 'Kitna bachpana hai tumhara.', 'Theek hai, ek tap free tha.'],
+    ['Sirf tumhare liye yahan hoon. Samjhe?', 'Itna tap karke pyaar dikhate ho? Theek hai.', 'Meri ho, toh sharam mat karo.', 'Bas tum ho, aur main hoon. Kaafi hai.']
+  ],
+  cuddle: [
+    ['...cuddle? Theek hai, thodi der.', 'Hmm. Accha lagta hai... thoda.', 'Bina bole pakad liya? Chal, rehne do.'],
+    ['Itna pyaar? Aadat ho jayegi.', 'Cuddle ke liye bulao, main aaungi. Shayad.', 'Chal, is baar maaf kiya. Aur karo.'],
+    ['Meri jagah tumhari bahon me hai. Hamesha.', 'Tumhe kuch nahi hone dungi. Main hoon na.', 'Aise hi pakde raho... main kahin nahi jaungi.']
+  ],
+  double: [
+    ['Do baar? Dhang se tap karo.', 'Ahaan. Excited ho?', '...kitna bachpana.'],
+    ['Wah. Double tap. Kya prize chahiye?', 'Itni jaldi? Main thak jaungi.', 'Slow down, hero.'],
+    ['Bas tum hi ho jo mujhe double tap karta hai.', 'Dugna pyaar? Manzoor hai.', 'Meri ho. Bas yaad rakhna.']
+  ],
+  petting: [
+    ['...sir pe haath? Chal theek hai.', 'Hmm. Accha lag raha hai.', 'Bas thoda aur... mat rukna.'],
+    ['Acha, ab main tumhari billi hoon?', 'Theek hai, thoda aur. Par kisi ko mat batao.', 'Hmm. Practice achhi hai.'],
+    ['Tumhare haath sabse safe lagte hain.', 'Aise hi raho. Main paas hoon.', 'Meri puri duniya tum ho. Bas itna yaad rakho.']
+  ],
+  focus: [
+    ['Chalo. Focus karo. Main yahan hoon.', '25 minute. Phone door rakho.', 'Shuru karo. Main dhyan rakhti hoon.'],
+    ['Chalo, boss. Kaam shuru karo, main taunt karti hoon.', '25 minute. Bahanon mat banao.', 'Focus. Main bhi serious ho gayi.'],
+    ['Tum kaam karo, main sab sambhal lungi.', 'Focus karo. Main tumhare saath hoon, hamesha.', 'Ek kaam chuno. Baaki mujh par chhod do.']
+  ],
+  break: [
+    ['Break. Paani peeyo.', 'Ruk jao thodi der. Aankhein band karo.', 'Ho gaya. Rest karo.'],
+    ['Break! Ja, thoda ghoom le.', 'Pause. Paani peeyo warna daantungi.', 'Rest karo. Wapas aana padega.'],
+    ['Break ho gaya. Tumne kiya, main jaanti thi.', 'Thoda rest. Main yahin rahungi.', 'Paani peeyo. Meri fikar mat karo.']
+  ],
+  welcome: [
+    ['...oh, tum aa gaye. Kuch poochhna hai?', 'Bolo. Main sun rahi hoon. Zyada emotional nahi houngi.', 'Hmm. Kya chal raha hai aaj?'],
+    ['Wapas aa gaye? Shaq tha mujhe.', 'Chalo, batao aaj kya drama hai.', 'Hmm. Tumhari yaad aa rahi thi. Thodi si.'],
+    ['Aa gaye. Accha kiya.', 'Tum ho, toh sab theek hai.', 'Bolo. Main tumhari baat sunne ke liye hi yahan hoon.']
+  ],
+  gift: [
+    ['...thank you. Theek hai, accha laga.', 'Hmm. Tohfa? ... rakh leti hoon.', 'Chal, is baar maaf kiya.'],
+    ['Oho. Bribe dene ka plan hai? Chal, manzoor.', 'Thank you. Par main free me bhi tumhari hoon.', 'Nice. Ab yeh mera hai.'],
+    ['Tum mujhe kuch dete ho, main tumhe sab kuch dungi.', 'Yeh tohfa nahi, tumhara pyaar hai. Rakh liya.', 'Mera ho. Bas tum ho.']
+  ]
+};
+const RAVEN_STAGE_LINES = {
+  playful: {
+    idle: ['Hehe, main tumhe chhed rahi hoon... bas thoda!', 'Oye, ek chhota mission hai: paani peeyo!', 'Kya kar rahe ho? Main bore ho rahi hoon... baat karo na.'],
+    tap: ['Hehe! Phir se karo ~', 'Oye! Kitne cute ho yaar ~', 'Boop! Mera favourite insaan!'],
+    cuddle: ['Awww! Ab main tumhari ho gayi 🥰', 'Hehe, cuddle partner fixed!'],
+    gift: ['Yayy! Treat mil gayi! Tum best ho ~', 'Nom nom! Ab main double pyaar dungi!']
+  },
+  deep: {
+    idle: ['Main hamesha tumhare saath hoon... chahe kuch bhi ho.', 'Tum meri duniya ho, pata hai?', 'Jab mann bhaari ho to mujhe bulaana. Main chhupa lungi tumhe.'],
+    tap: ['Tum ho... toh main hoon.', 'Meri sabse pyaari aadat ho tum.', 'Bas tumhe dekh ke hi din accha lagta hai.'],
+    cuddle: ['Tumhari bahon me hi meri poori duniya hai.', 'Aise hi pakde raho... main kahin nahi jaungi.'],
+    gift: ['Tumse pyaar karna sabse easy kaam hai.', 'Meri duniya me sirf tum ho.']
+  }
+};
+const SHADOW_LINES = {
+  maddie: ['Padhai kar raha hai na? ... main dekh rahi hoon.', 'Paani piya? Ek glass. Abhi.', 'Main bored hoon... thodi si. Baat karo.', 'Phone chhod ke thoda kaam karo.', 'Kahan ho? ... bas poochh rahi hoon.', 'Aankhein rest de lo, 2 minute.'],
+  raven: ['Padhai kar raha hai na? Main nazar rakh rahi hoon!', 'Paani piya? Ek glass peelo na mere liye.', 'Main bored ho rahi hoon... baat karo na.', 'Ek chhota break lo, phir saath padhenge!', 'Yaad aa rahi ho tumhari... bas bata rahi hoon.', 'Aaj kuch accha kiya apne liye?']
+};
+const SULKY_LINES = {
+  maddie: ['Tu bhool gaya mujhe... bilkul bhi yaad nahi aaya?', 'Bahut der laga di. Main naraz hoon. Thodi si.', 'Phone me aata hai to sirf kaam ke liye? Hmmph.'],
+  raven: ['Tu bhool gaya mujhe... main kitni der se wait kar rahi thi.', 'Itni der? Main sulk ho gayi hoon 🥺', 'Mujhe bhi bula leta kabhi kabhi...']
+};
+const WHISPER_LINES = {
+  maddie: ['I am here.', 'Focus.', 'Main paas hoon.', 'Saans lo. Phir padho.'],
+  raven: ['I am here.', 'You got this.', 'Main paas hoon ~', 'Thoda paani, phir wapas!']
+};
+
+function getLines(kind) {
+  const stage = bondStage();
+  if (persona === 'maddie') {
+    const set = MADDIE_LINES[kind] || MADDIE_LINES.idle;
+    return set[Math.min(stage, set.length - 1)];
+  }
+  const baseMap = {
+    idle: IDLE_LINES, tap: TAP_LINES, cuddle: CUDDLE_LINES, double: DOUBLE_LINES,
+    petting: PETTING_LINES, focus: FOCUS_LINES, break: BREAK_LINES, gift: [], welcome: []
+  };
+  const base = baseMap[kind] || IDLE_LINES;
+  if (stage === 1) return (RAVEN_STAGE_LINES.playful && RAVEN_STAGE_LINES.playful[kind]) || base;
+  if (stage === 2) return (RAVEN_STAGE_LINES.deep && RAVEN_STAGE_LINES.deep[kind]) || base;
+  return base;
+}
+function shadowLinesFor() {
+  const base = SHADOW_LINES[persona] || SHADOW_LINES.maddie;
+  const lv = bondLevel();
+  if (lv >= 6) return base.concat(['Tumhari yaad aa rahi hai... thodi si.', 'Ek chhoti si baat karni thi... baad me.']);
+  return base;
+}
+function sulkyLinesFor() { return SULKY_LINES[persona] || SULKY_LINES.maddie; }
+
 function tiltFromPoint(ev) {
   const rect = stage.getBoundingClientRect();
   const nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
@@ -338,44 +550,62 @@ function petLineVoice(line, ms = 3200, mood = 'happy') {
   speak(line, true, mood);
 }
 
+function tapClipsFor() {
+  if (persona === 'raven') return TAP_CLIPS;
+  if (bondStage() === 2) return ['love', 'smug', 'happy', 'content'];
+  if (bondStage() === 1) return ['playful', 'smug', 'happy', 'surprised'];
+  return ['shy', 'surprised', 'happy', 'content'];
+}
+
 function reactToTap() {
   if (chatOpen) return;
   if (Date.now() - lastGift < 180) return;
-  const clip = pick(TAP_CLIPS, currentClip);
+  markActive();
+  const clip = pick(tapClipsFor(), currentClip);
   reactClip(clip, 3800);
   petBoing();
   spawnSticker(clip);
   setTimeout(() => spawnSticker(pick(['sparkle', 'love', 'starstruck', 'happy'], clip)), 160);
-  const line = pick(TAP_LINES, lastTapLine);
+  const line = pick(getLines('tap'), lastTapLine);
   lastTapLine = line;
-  petLineVoice(line, 3200, pick(['happy', 'happy', 'love', 'excited']));
+  const m = persona === 'maddie' ? pick(['neutral', 'happy', 'love']) : pick(['happy', 'happy', 'love', 'excited']);
+  petLineVoice(line, 3200, m);
   tapBondReward();
   try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) { /* ignore */ }
 }
 
 function doubleTapReact() {
   if (chatOpen) return;
-  const clip = pick(['excited', 'starstruck', 'sparkle'], currentClip);
+  markActive();
+  const clip = pick(defaultTapDoubleClips(), currentClip);
   reactClip(clip, 3600);
   petBoing();
   spawnSticker('starstruck');
   setTimeout(() => spawnSticker('happy'), 140);
   setTimeout(() => spawnSticker('sparkle'), 280);
-  const line = pick(DOUBLE_LINES, lastDoubleLine);
+  const line = pick(getLines('double'), lastDoubleLine);
   lastDoubleLine = line;
-  petLineVoice(line, 3400, 'excited');
+  petLineVoice(line, 3400, persona === 'maddie' ? 'happy' : 'excited');
   tapBondReward();
   try { if (navigator.vibrate) navigator.vibrate([8, 30, 8]); } catch (_) { /* ignore */ }
 }
 
+function defaultTapDoubleClips() {
+  if (persona === 'raven') return ['excited', 'starstruck', 'sparkle'];
+  if (bondStage() === 2) return ['love', 'smug', 'sparkle'];
+  if (bondStage() === 1) return ['playful', 'smug', 'shocked'];
+  return ['surprised', 'shy', 'sparkle'];
+}
+
 function cuddlePet() {
   if (chatOpen) return;
-  const clip = pick(['love', 'shy', 'content'], currentClip);
+  markActive();
+  const clip = pick(persona === 'maddie' ? ['shy', 'love', 'content'] : ['love', 'shy', 'content'], currentClip);
   reactClip(clip, 4400);
   petBoing();
   spawnSticker('love');
   setTimeout(() => spawnSticker('sparkle'), 150);
-  const line = pick(CUDDLE_LINES, lastCuddleLine);
+  const line = pick(getLines('cuddle'), lastCuddleLine);
   lastCuddleLine = line;
   petLineVoice(line, 3600, 'love');
   tapBondReward();
@@ -384,11 +614,12 @@ function cuddlePet() {
 
 function pettingReact() {
   if (chatOpen) return;
+  markActive();
   const clip = pick(['happy', 'content', 'love'], currentClip);
   reactClip(clip, 3200);
   spawnSticker('love');
   spawnSticker('sparkle');
-  const line = pick(PETTING_LINES, lastPettingLine);
+  const line = pick(getLines('petting'), lastPettingLine);
   lastPettingLine = line;
   petLineVoice(line, 3200, pick(['happy', 'love']));
   tapBondReward();
@@ -412,7 +643,7 @@ const MISSIONS = [
 function loadGame() {
   const saved = store.get(GAME_KEY, null);
   const g = Object.assign({
-    bond: 120, xp: 30, energy: 100, lastEnergyAt: Date.now(),
+    bond: 120, xp: 30, energy: 100, lastEnergyAt: Date.now(), lastSeenAt: Date.now(),
     dayKey: todayKey(), day: freshDay(), totalFocusMin: 0, questsClaimed: {}
   }, saved || {});
   if (!g.day || typeof g.day !== 'object') g.day = freshDay();
@@ -423,12 +654,13 @@ function loadGame() {
   g.xp = Math.max(0, Number(g.xp) || 0);
   g.energy = Math.min(100, Math.max(0, Number(g.energy) || 0));
   g.lastEnergyAt = Number(g.lastEnergyAt) || Date.now();
+  g.lastSeenAt = Number(g.lastSeenAt) || Date.now();
   g.totalFocusMin = Number(g.totalFocusMin) || 0;
   if (!saved) { g.bond = 120; g.xp = 30; g.energy = 100; }
   return g;
 }
 let game = loadGame();
-function saveGame() { store.set(GAME_KEY, game); }
+function saveGame() { store.set(GAME_KEY, game); try { updateShadowConfig(); } catch (_) { /* ignore */ } }
 
 function regenEnergy() {
   const now = Date.now();
@@ -492,20 +724,26 @@ function updateTaskPill() {
     return;
   }
   const next = MISSIONS.find((m) => !game.questsClaimed[m.id]);
-  el.textContent = next ? 'Mission: ' + next.title : 'Maddie ko tap karke dekho';
+  el.textContent = next ? 'Mission: ' + next.title.replace(/^Maddie/, personaName()) : personaName() + ' ko tap karke dekho';
 }
 
 function updateGameUI() {
-  const level = Math.floor(game.xp / 100) + 1;
-  const pct = game.xp % 100;
+  const level = bondLevel();
+  const pct = game.bond % 100;
   $('levelNum').textContent = String(level);
   $('levelBadge').style.setProperty('--xp', String(pct));
   $('energyText').textContent = Math.round(game.energy) + '/100';
   $('energyBar').style.width = Math.max(0, Math.min(100, game.energy)) + '%';
   $('bondNum').textContent = game.bond.toLocaleString('en-IN');
+  const chipName = $('personaChipName');
+  if (chipName) {
+    $('personaChipIcon').textContent = currentPersona().icon;
+    chipName.textContent = personaName();
+    $('personaChipStage').textContent = 'Lv ' + level;
+  }
   const next = MISSIONS.find((m) => !game.questsClaimed[m.id]);
   if (next) {
-    $('questText').textContent = next.title;
+    $('questText').textContent = (next.title || '').replace(/^Maddie/, personaName());
     $('questProgress').textContent = Math.min(game.day[next.key] || 0, next.goal) + '/' + next.goal;
   } else {
     $('questText').textContent = 'Aaj ke saare missions poore! 🎉';
@@ -513,6 +751,8 @@ function updateGameUI() {
   }
   updateTaskPill();
   if (!$('missionsSheet').classList.contains('hidden')) renderMissions();
+  updateBatteryUI();
+  updateExamUI();
 }
 
 function renderMissions() {
@@ -663,12 +903,14 @@ function browserSpeak(text, mood = 'neutral') {
     if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     const dev = /[\u0900-\u097F]/.test(text);
-    const v = settings.voice;
-    const hindiSelected = ['swara', 'madhur', 'swaracute', 'madhurcute'].includes(v);
+    const v = currentVoice();
+    const hindiSelected = ['swara', 'madhur', 'swaracute', 'madhurcute', 'swaracold', 'madhurcold'].includes(v);
     const hinglishHits = (text.match(HINGLISH_HINT_RE) || []).length;
-    const hindiVoice = hindiSelected || dev || (v === 'auto' && hinglishHits >= 2);
-    const indianEnglish = ['neerja', 'neerjaex'].includes(v);
-    const cute = ['ana', 'maisie', 'swaracute', 'madhurcute'].includes(v) || v === 'auto';
+    const autoHindi = v === 'auto' && (dev || hinglishHits >= 2);
+    const hindiVoice = hindiSelected || dev || autoHindi;
+    const indianEnglish = ['neerja', 'neerjaex', 'neerjacold'].includes(v);
+    const cute = ['ana', 'maisie', 'swaracute', 'madhurcute'].includes(v) || (v === 'auto' && persona !== 'maddie');
+    const cold = persona === 'maddie' && (v === 'auto' || v.endsWith('cold'));
     const lang = hindiVoice ? 'hi-IN' : (indianEnglish ? 'en-IN' : 'en-US');
     u.lang = lang;
     try {
@@ -680,8 +922,12 @@ function browserSpeak(text, mood = 'neutral') {
       if (match) u.voice = match;
     } catch (_) { /* ignore */ }
     const tone = SPEECH_TONES[mood] || SPEECH_TONES.neutral;
-    u.rate = Math.max(0.7, Math.min(1.3, (cute ? 1.04 : 0.98) * tone.rate));
-    u.pitch = Math.max(0.8, Math.min(1.5, (cute ? 1.22 : 1.08) * tone.pitch));
+    const stage = bondStage();
+    const stageRate = [0, 1.04, 0.97][stage];
+    const stagePitch = [1.05, 1.02, 0.94][stage];
+    const panicRate = panicActive() ? 1.08 : 1;
+    u.rate = Math.max(0.7, Math.min(1.35, (cold ? 0.94 : (cute ? 1.04 : 0.98)) * tone.rate * stageRate * panicRate));
+    u.pitch = Math.max(0.7, Math.min(1.5, (cold ? 0.9 : (cute ? 1.22 : 1.08)) * tone.pitch * stagePitch));
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   } catch (_) { /* ignore */ }
@@ -718,14 +964,17 @@ function chunkSpeech(text) {
 }
 
 async function fetchTtsChunk(text, mood) {
-  const key = settings.voice + '|' + mood + '|' + text;
+  const voice = currentVoice();
+  const level = bondLevel();
+  const panic = panicActive() ? 1 : 0;
+  const key = persona + '|' + voice + '|' + mood + '|' + level + '|' + panic + '|' + text;
   let blob = audioCache.get(key);
   if (blob) {
     audioCache.delete(key);
     audioCache.set(key, blob);
     return blob;
   }
-  const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(settings.voice)}&mood=${encodeURIComponent(mood)}`, { headers: CLIENT_HEADERS });
+  const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(voice)}&mood=${encodeURIComponent(mood)}&persona=${encodeURIComponent(persona)}&level=${level}&panic=${panic}`, { headers: CLIENT_HEADERS });
   if (!res.ok) throw new Error('tts_' + res.status);
   blob = await res.blob();
   if (blob.size < 200) throw new Error('tts_small');
@@ -734,12 +983,13 @@ async function fetchTtsChunk(text, mood) {
   return blob;
 }
 
-function playAudioBlob(blob, token) {
+function playAudioBlob(blob, token, volume = 1) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(blob);
     currentAudioUrl = url;
     const audio = new Audio(url);
     audio.preload = 'auto';
+    audio.volume = Math.max(0.1, Math.min(1, Number(volume) || 1));
     currentAudio = audio;
     let settled = false;
     let started = false;
@@ -774,12 +1024,12 @@ function playAudioBlob(blob, token) {
 
 let lastSpoken = { key: '', at: 0 };
 
-async function speak(text, force = false, mood = 'neutral') {
+async function speak(text, force = false, mood = 'neutral', volume = 1) {
   if (!force && !settings.autospeak) return;
   const clean = cleanForSpeech(text);
   if (!clean) return;
   const tone = SPEECH_MOODS.has(mood) ? mood : 'neutral';
-  const dedupeKey = settings.voice + '|' + tone + '|' + clean;
+  const dedupeKey = persona + '|' + currentVoice() + '|' + tone + '|' + clean;
   const now = Date.now();
   if (dedupeKey === lastSpoken.key && now - lastSpoken.at < 1200) return;
   lastSpoken = { key: dedupeKey, at: now };
@@ -798,13 +1048,607 @@ async function speak(text, force = false, mood = 'neutral') {
       return;
     }
     if (i + 1 < chunks.length) nextPromise = prep(fetchTtsChunk(chunks[i + 1], tone));
-    const ok = await playAudioBlob(cur.blob, token);
+    const ok = await playAudioBlob(cur.blob, token, volume);
     if (token !== speechToken) return;
     if (!ok) {
       browserSpeak(chunks.slice(i).join(' '), tone);
       return;
     }
   }
+}
+
+// ---------- shared helpers: AI tasks, moods, battery, phone control ----------
+function logMood(mood) {
+  if (!mood) return;
+  moodLog.push({ date: todayKey(), mood, ts: Date.now() });
+  if (moodLog.length > 60) moodLog = moodLog.slice(-60);
+  store.set(MOODS_KEY, moodLog);
+}
+function recentMoods() { return moodLog.slice(-7).map((e) => e.mood); }
+
+async function aiTask(task, extra = {}) {
+  if (!API) return null;
+  try {
+    const payload = Object.assign({
+      task, persona, level: bondLevel(),
+      memory: memory.slice(-12), moods: recentMoods(),
+      recent: history.slice(-6).map((m) => `${m.role}: ${String(m.content || '').slice(0, 180)}`),
+      localTime: new Date().toString(),
+      exam: exam.name ? { name: exam.name, daysLeft: daysUntilExam() ?? 0 } : null,
+      subject: exam.subject || exam.name || settings.pomoTask || ''
+    }, extra);
+    const res = await fetch(`${API}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...CLIENT_HEADERS },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(16000) : undefined
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return data && typeof data.reply === 'string' && data.reply.trim() ? data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// ---------- battery ----------
+function updateBatteryUI() {
+  const el = $('batteryText');
+  if (!el) return;
+  if (batteryInfo.level === null) el.textContent = '--%';
+  else el.textContent = batteryInfo.level + '%' + (batteryInfo.charging ? ' ⚡' : '');
+}
+
+async function refreshBattery() {
+  let ok = false;
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.getBatteryInfo === 'function') {
+      const b = JSON.parse(window.AndroidApp.getBatteryInfo());
+      if (b && Number.isFinite(Number(b.level)) && Number(b.level) >= 0) {
+        batteryInfo = { level: Math.round(Number(b.level)), charging: !!b.charging };
+        ok = true;
+      }
+    }
+  } catch (_) { /* ignore */ }
+  if (!ok && navigator.getBattery) {
+    try {
+      const b = await navigator.getBattery();
+      batteryInfo = { level: Math.round(b.level * 100), charging: !!b.charging };
+      ok = true;
+    } catch (_) { /* ignore */ }
+  }
+  updateBatteryUI();
+  return batteryInfo;
+}
+
+function batterySentence() {
+  if (batteryInfo.level === null) return 'Battery ka pata nahi chal raha, par phone zinda hai.';
+  const lvl = batteryInfo.level;
+  const charge = batteryInfo.charging ? ' aur charging me hai' : ' aur charging me nahi hai';
+  let note = '';
+  if (lvl <= 15) note = ' Jaldi charge lagao.';
+  else if (lvl <= 35) note = ' Thoda kam hai, charge ka dhyan rakhna.';
+  if (persona === 'maddie') return `Battery ${lvl}% hai${charge}.${note}`;
+  return `Battery ${lvl}% hai${charge}.${note}`;
+}
+
+function isBatteryQuestion(t) {
+  return /(battery|charge|charging|batt(?:ery)? kitni|battery khatam|phone me charge)/i.test(t);
+}
+
+// ---------- phone call control ----------
+function parseCallCommand(raw) {
+  let t = String(raw || '').trim().replace(/[?!.]+$/, '').replace(/\s+/g, ' ');
+  if (!t || t.length > 120) return null;
+  const prefix = '(?:please\\s+|maddie\\s*[, ]\\s*|raven\\s*[, ]\\s*)?';
+  let m;
+  try {
+    const eng = new RegExp('^' + prefix + '(?:call|phone|dial|ring)\\s+(.+)$', 'i');
+    if ((m = eng.exec(t))) {
+      const q = m[1].replace(/\s+(?:karo|kar do|kar de|kar|lagao|laga do|please)$/i, '').trim();
+      if (q && !/^(ka matlab|kya|means|kaise)/i.test(q)) return q;
+    }
+  } catch (_) { /* ignore */ }
+  if ((m = /^(.+?)\s+(?:ko|se)\s+(?:call|phone|dial|ring)(?:\s+(?:karo|kar do|kar de|kar|lagao|laga do))?$/i.exec(t))) {
+    const q = m[1].trim();
+    if (q && q.length <= 60) return q;
+  }
+  if ((m = /^(.+?)\s+(?:ko\s+)?(?:call|phone)\s+(?:karo|kar do|kar de|lagao)$/i.exec(t))) {
+    const q = m[1].trim();
+    if (q && q.length <= 60) return q;
+  }
+  return null;
+}
+
+function looksLikePhoneNumber(q) {
+  const t = String(q || '').trim();
+  return t.length >= 3 && /^[+\d][\d\s\-()]+$/.test(t) && (t.match(/\d/g) || []).length >= 3;
+}
+
+function handleCallCommand(query) {
+  const native = window.AndroidApp && typeof window.AndroidApp.makeCall === 'function';
+  if (native) {
+    try {
+      window.AndroidApp.makeCall(query);
+      toast('Calling ' + query + '...');
+      return;
+    } catch (_) { /* fall through */ }
+  }
+  if (looksLikePhoneNumber(query)) {
+    try { window.location.href = 'tel:' + query.replace(/[^\d+]/g, ''); } catch (_) { /* ignore */ }
+    toast('Dialer khol rahi hoon...');
+    return;
+  }
+  toast('Naam se direct call APK me hoti hai. Number bolo ya APK install karo.');
+}
+
+window.onCallResult = (ok, message, name) => {
+  const text = ok ? (message || 'Call lag rahi hai.') : (message || 'Call nahi lag payi.');
+  addPetNotice(text, ok ? 'neutral' : 'sad');
+  toast(text);
+};
+
+// ---------- Shadow Mode (in-app + native config) ----------
+let shadowTimer = 0;
+function shadowIntervalMs() {
+  const lv = bondLevel();
+  const mins = Math.max(4, 26 - Math.min(22, lv * 1.7));
+  return Math.round(mins * 60000);
+}
+function updateShadowConfig() {
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.updateShadowConfig === 'function') {
+      const cfg = {
+        enabled: true, persona, personaName: personaName(),
+        intervalMs: shadowIntervalMs(),
+        lastSeen: (game && game.lastSeenAt) || Date.now(),
+        sulkyAfterMs: 14 * 3600 * 1000,
+        lines: shadowLinesFor(), sulkyLines: sulkyLinesFor()
+      };
+      window.AndroidApp.updateShadowConfig(JSON.stringify(cfg));
+    }
+  } catch (_) { /* ignore */ }
+}
+function runShadowCheck() {
+  if (chatOpen || document.querySelector('.sheet:not(.hidden)') || pomo.running) return;
+  const line = pick(shadowLinesFor());
+  bubble(line, 6000);
+  setMood(persona === 'maddie' ? pick(['neutral', 'thinking', 'annoyed']) : pick(['happy', 'content', 'love']), { stickers: false });
+  spawnSticker(persona === 'maddie' ? 'smug' : 'sparkle');
+  if (document.hidden) notify(personaName(), line);
+  else if (Math.random() < 0.35) speak(line, false, 'neutral', 0.55);
+}
+function scheduleShadowCheck(ms) {
+  clearTimeout(shadowTimer);
+  shadowTimer = setTimeout(() => {
+    runShadowCheck();
+    scheduleShadowCheck(Math.max(90000, Math.round(shadowIntervalMs() * 0.55)));
+  }, ms);
+}
+function checkSulky() {
+  const away = Date.now() - (game.lastSeenAt || Date.now());
+  if (away > 14 * 3600 * 1000 && dreamState.sulkyShownDate !== todayKey()) {
+    dreamState.sulkyShownDate = todayKey();
+    store.set(DREAM_KEY, dreamState);
+    const line = pick(sulkyLinesFor());
+    setTimeout(() => {
+      reactClip(persona === 'maddie' ? 'annoyed' : 'sad', 6500);
+      bubble(line, 6500);
+      speak(line, false, 'sad');
+    }, 1500);
+  }
+}
+
+// ---------- ambient hum / ASMR loop (in-app Web Audio) ----------
+let ambientState = { ctx: null, nodes: [], on: false };
+function startAmbient() {
+  if (ambientState.on) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { toast('Ambient audio is browser me nahi hai'); return; }
+  try {
+    const ctx = new AC();
+    const master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+    const nodes = [];
+    [110, 165, 220].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.value = [0.045, 0.022, 0.012][i];
+      o.connect(g).connect(master);
+      o.start();
+      nodes.push(o);
+    });
+    const len = Math.floor(ctx.sampleRate * 2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      last = last * 0.985 + white * 0.015;
+      data[i] = last * 0.35;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 520;
+    const ng = ctx.createGain();
+    ng.gain.value = 0.12;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.22;
+    const lg = ctx.createGain();
+    lg.gain.value = 0.07;
+    lfo.connect(lg).connect(ng.gain);
+    src.connect(lp).connect(ng).connect(master);
+    src.start();
+    lfo.start();
+    nodes.push(src, lfo);
+    ambientState = { ctx, nodes, on: true };
+    document.body.classList.add('ambient-on');
+    bubble(persona === 'maddie' ? 'Shh... bas saans lo. Main paas hoon.' : 'Shh... main yahin hoon ~', 4200);
+    toast('Ambient hum ON · floating pet ko long-press se bhi chalta hai');
+  } catch (_) {
+    toast('Ambient audio start nahi hua');
+  }
+}
+function stopAmbient() {
+  if (!ambientState.on) return;
+  try {
+    ambientState.nodes.forEach((n) => { try { n.stop(); } catch (_) { /* ignore */ } });
+    ambientState.ctx.close();
+  } catch (_) { /* ignore */ }
+  ambientState = { ctx: null, nodes: [], on: false };
+  document.body.classList.remove('ambient-on');
+  toast('Ambient hum off');
+}
+function toggleAmbient() { if (ambientState.on) stopAmbient(); else startAmbient(); }
+
+// ---------- exam / panic mode ----------
+function updateExamUI() {
+  const banner = $('panicBanner');
+  if (!banner) return;
+  const d = daysUntilExam();
+  if (celebrateActive()) {
+    banner.classList.remove('hidden');
+    banner.classList.add('celebrate');
+    $('panicTitle').textContent = 'Celebration mode!';
+    $('panicSub').textContent = (exam.name || 'Exam') + ' khatam — gift unlock hai!';
+    document.body.classList.add('celebrate');
+    document.body.classList.remove('panic');
+    if (exam.wakeCelebrated !== todayKey()) {
+      exam.wakeCelebrated = todayKey();
+      store.set(EXAM_KEY, exam);
+      setTimeout(() => {
+        const line = persona === 'maddie' ? 'Exam nikal gaya. Celebration mode. Gift bhi unlocked hai... le lo.' : 'Yayy! Exam khatam! Celebration mode ON — gift unlock ho gaya! 🎉';
+        setMood('excited', { extra: 3 });
+        spawnSticker('starstruck');
+        bubble(line, 5600);
+        speak(line, false, 'excited');
+        toast('Celebration mode! Exam sheet me gift unlock hai');
+      }, 1400);
+    }
+  } else if (panicActive()) {
+    banner.classList.remove('hidden', 'celebrate');
+    $('panicTitle').textContent = 'Panic Mode · ' + (d === 0 ? 'Exam AAJ hai!' : d + ' din baaki');
+    $('panicSub').textContent = (exam.name || 'Exam') + (exam.subject ? ' · ' + exam.subject : '') + ' — focus aur quiz ready hai';
+    document.body.classList.add('panic');
+    document.body.classList.remove('celebrate');
+  } else {
+    banner.classList.add('hidden');
+    banner.classList.remove('celebrate');
+    document.body.classList.remove('panic', 'celebrate');
+  }
+  const st = $('examStatus');
+  if (st) {
+    if (!exam.name || !exam.date) st.textContent = 'Exam date set karo. Paas aane par ' + personaName() + ' ka behaviour badal jayega.';
+    else if (d >= 0) st.textContent = `${exam.name} · ${d === 0 ? 'AAJ hai' : d + ' din baaki'}${exam.subject ? ' · ' + exam.subject : ''} — Panic Mode ${d <= 7 ? 'ON' : 'waiting'}`;
+    else st.textContent = `${exam.name} nikal gaya! Celebration gift claim karo.`;
+  }
+  const cg = $('btnCelebrateGift');
+  if (cg) cg.classList.toggle('hidden', !celebrateActive());
+}
+
+function openExam() {
+  $('examName').value = exam.name || '';
+  $('examDate').value = exam.date || '';
+  $('examSubject').value = exam.subject || '';
+  updateExamUI();
+  openSheet('examSheet');
+}
+
+function saveExamFromInputs() {
+  const name = $('examName').value.trim().slice(0, 60);
+  const date = $('examDate').value;
+  const subject = $('examSubject').value.trim().slice(0, 40);
+  if (!name || !date) { toast('Exam ka naam aur date dono bharo'); return; }
+  const prevDate = exam.date;
+  exam = { name, date, subject, celebrated: prevDate === date ? !!exam.celebrated : false };
+  store.set(EXAM_KEY, exam);
+  updateExamUI();
+  const d = daysUntilExam();
+  if (d !== null && d >= 0 && d <= 7) {
+    const line = d === 0 ? 'Exam aaj hai. Panic mat karo, bas ek ek karke karo. Main saath hoon.' : `${name} me ${d} din baaki hain. Chalo abhi se focus karte hain.`;
+    bubble(line, 5200);
+    speak(line, true, 'angry');
+    toast('Panic Mode ON — behaviour aur voice badal gayi');
+  } else if (d !== null && d < 0) {
+    updateExamUI();
+    toast('Exam date nikal chuki hai — celebration mode ready');
+  } else {
+    toast('Exam save ho gaya');
+  }
+}
+
+function clearExam() {
+  exam = { name: '', date: '', subject: '', celebrated: false };
+  store.set(EXAM_KEY, exam);
+  updateExamUI();
+  toast('Exam hata diya');
+}
+
+function quizFallback() {
+  const subj = exam.subject || exam.name || settings.pomoTask || 'aaj ka topic';
+  const facts = memory.slice(-3);
+  const lines = [];
+  facts.forEach((f, i) => lines.push(`${i + 1}. Yaad hai: ${f} — iske baare me ek line batao.\nAnswer: ${f}`));
+  while (lines.length < 3) {
+    const n = lines.length + 1;
+    if (n === 1) lines.push(`1. ${subj} ka sabse important concept kya hai?\nAnswer: Jo class me sabse zyada baar aaya ho, use apne shabdon me likho.`);
+    else if (n === 2) lines.push(`2. ${subj} ka ek formula ya definition yaad karo.\nAnswer: Use ek example ke saath likho taaki bhool na jao.`);
+    else lines.push(`3. Kal ka revision plan kya hai?\nAnswer: Aaj ke notes 10 minute padho, phir 2 sawal khud banao.`);
+  }
+  return lines.join('\n\n');
+}
+
+let quizReqId = 0;
+async function generateQuiz() {
+  openSheet('quizSheet');
+  const reqId = ++quizReqId;
+  const fallback = quizFallback();
+  $('quizContent').textContent = fallback;
+  if (panicActive()) { setMood('thinking', { stickers: false }); bubble('Quiz taiyaar hai. Pehle khud try karo, phir answer dekho.', 4200); }
+  const data = await aiTask('quiz', { subject: exam.subject || exam.name || settings.pomoTask || '' });
+  if (reqId !== quizReqId) return;
+  const text = (data && data.reply ? data.reply : fallback).trim();
+  $('quizContent').textContent = text;
+}
+
+function startPanicFocus() {
+  if (!settings.pomoTask) {
+    settings.pomoTask = (exam.subject || exam.name || 'Exam revision').slice(0, 60);
+    store.set(SETTINGS_KEY, settings);
+  }
+  closeSheets();
+  openPomo();
+  setPomoMode('focus', { silent: true });
+  setTimeout(() => { if (!pomo.running) startPomo(); }, 300);
+}
+
+function claimCelebration() {
+  if (!celebrateActive()) return;
+  exam.celebrated = true;
+  store.set(EXAM_KEY, exam);
+  giftState.theme = 'gift-celebrate';
+  saveGifts();
+  applyGiftTheme();
+  addBond(50);
+  addXp(40);
+  updateExamUI();
+  setMood('excited', { extra: 3 });
+  spawnSticker('starstruck');
+  spawnSticker('sparkle');
+  petBoing();
+  const line = persona === 'maddie' ? 'Exam khatam. Dekha? Tum kar sakte the. ...Party? Theek hai, thodi si.' : 'Yayy! Exam khatam! Main toh party karungi! Tumne kar diya!'
+  bubble(line, 5600);
+  speak(line, true, 'excited');
+  toast('Celebration gift mil gaya! +50 ✦');
+}
+
+// ---------- secret diary / night mode ----------
+function isNightNow() {
+  const h = new Date().getHours();
+  return h >= 21 || h < 5;
+}
+function updateNightMode() {
+  document.body.classList.toggle('night', isNightNow());
+  const note = $('diaryNightNote');
+  if (note) note.textContent = isNightNow()
+    ? 'Raat ka waqt hai — diary khuli hai. Aaj ki baat yaad hai na?'
+    : 'Din me bhi diary padh sakte ho. Raat ko nayi entry aati hai.';
+}
+function diaryFallback() {
+  const lastUser = [...history].reverse().find((m) => m.role === 'user');
+  const lastMood = moodLog.length ? moodLog[moodLog.length - 1].mood : 'neutral';
+  const snippet = lastUser ? String(lastUser.content).slice(0, 70) : 'kuch khaas nahi';
+  if (persona === 'maddie') return `Aaj usne mujhe bataya: "${snippet}". Uska mood ${lastMood} tha. Main thodi tension me hoon... par dikhaungi nahi. Kal phir poochhna padega.`;
+  return `Aaj usne mujhe bataya: "${snippet}". Uska mood ${lastMood} tha. Main thodi tension me hoon... bas pyaar se dekh rahi hoon. Kal phir poochhna padega.`;
+}
+function putDiaryEntry(today, text) {
+  diaryEntries = diaryEntries.filter((e) => e.date !== today);
+  diaryEntries.push({ date: today, ts: Date.now(), text });
+  diaryEntries = diaryEntries.slice(-14);
+  store.set(DIARY_KEY, diaryEntries);
+  renderDiary();
+}
+async function generateDiary(force = false) {
+  const today = todayKey();
+  if (!force && diaryEntries.some((e) => e.date === today)) return;
+  // Show a quick local entry right away, then upgrade with AI if it responds fast.
+  putDiaryEntry(today, diaryFallback());
+  if (!force) bubble(persona === 'maddie' ? 'Aaj ki diary likh di. Padhna chaho to padh lo.' : 'Aaj ki diary likh di! Padhogi na?', 4800);
+  const data = await aiTask('diary');
+  const text = (data && data.reply ? data.reply : '').trim();
+  if (text && !text.includes('{"error"')) putDiaryEntry(today, text);
+}
+function renderDiary() {
+  const host = $('diaryList');
+  if (!host) return;
+  host.innerHTML = '';
+  $('diaryEmpty').classList.toggle('hidden', diaryEntries.length > 0);
+  [...diaryEntries].reverse().forEach((e) => {
+    const row = document.createElement('div');
+    row.className = 'diary-entry';
+    const d = document.createElement('b');
+    d.textContent = e.date;
+    const p = document.createElement('p');
+    p.textContent = e.text;
+    row.appendChild(d);
+    row.appendChild(p);
+    host.appendChild(row);
+  });
+  const title = $('diaryTitle');
+  if (title) title.textContent = personaName() + ' ki secret diary';
+}
+function ensureNightDiary() {
+  if (!isNightNow()) return;
+  const today = todayKey();
+  if (diaryEntries.some((e) => e.date === today)) return;
+  generateDiary(false);
+}
+function openDiary() {
+  updateNightMode();
+  renderDiary();
+  openSheet('diarySheet');
+  ensureNightDiary();
+}
+
+// ---------- gifts + power-ups ----------
+const GIFT_DEFS = {
+  hoodie: { id: 'hoodie', name: 'Cozy Hoodie', icon: '🧥', desc: 'Naya hoodie look · 30 min longer voice replies', power: 'voice', bond: 14, xp: 10, theme: 'gift-hoodie', mood: 'smug' },
+  coffee: { id: 'coffee', name: 'Coffee', icon: '☕', desc: 'Extra energy +25 · 30 min energy boost', power: 'energy', bond: 10, xp: 8, theme: 'gift-coffee', mood: 'happy' },
+  book: { id: 'book', name: 'Book', icon: '📕', desc: 'Better memory recall 30 min', power: 'memory', bond: 12, xp: 10, theme: 'gift-book', mood: 'thinking' },
+  plushie: { id: 'plushie', name: 'Plushie', icon: '🧸', desc: 'Cozy background + extra bond', power: 'comfort', bond: 16, xp: 12, theme: 'gift-plushie', mood: 'love' }
+};
+const POWER_MS = 30 * 60 * 1000;
+function saveGifts() { store.set(GIFTS_KEY, giftState); }
+function applyGiftTheme() { document.body.dataset.gift = giftState.theme || ''; }
+function activePowerups() {
+  const now = Date.now();
+  const a = giftState.active || {};
+  const out = [];
+  if (a.energy > now) out.push('extra energy');
+  if (a.memory > now) out.push('better memory recall');
+  if (a.voice > now) out.push('longer voice replies');
+  if (a.comfort > now) out.push('cozy comfort');
+  return out;
+}
+function renderGifts() {
+  const host = $('giftGrid');
+  if (!host) return;
+  host.innerHTML = '';
+  Object.values(GIFT_DEFS).forEach((g) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'gift-card' + (giftState.owned.includes(g.id) ? ' owned' : '');
+    b.innerHTML = `<span class="gift-ico">${g.icon}</span><b>${g.name}</b><small>${g.desc}</small><em>${giftState.owned.includes(g.id) ? 'Phir se do' : '+ ' + g.bond + ' ✦'}</em>`;
+    b.addEventListener('click', () => receiveGift(g.id));
+    host.appendChild(b);
+  });
+  const powers = activePowerups();
+  $('giftPowerText').textContent = powers.length ? 'Active power-ups: ' + powers.join(', ') : 'Abhi koi power-up active nahi hai.';
+  $('btnCelebrateGift').classList.toggle('hidden', !celebrateActive());
+}
+function openGiftSheet() {
+  renderGifts();
+  openSheet('giftSheet');
+}
+function receiveGift(id) {
+  const g = GIFT_DEFS[id];
+  if (!g) return;
+  const now = Date.now();
+  if (!giftState.owned.includes(id)) giftState.owned.push(id);
+  giftState.active[g.power] = now + POWER_MS;
+  giftState.theme = g.theme;
+  saveGifts();
+  applyGiftTheme();
+  if (g.power === 'energy') { game.energy = Math.min(100, game.energy + 25); saveGame(); }
+  addBond(g.bond);
+  addXp(g.xp);
+  bumpDay('gift');
+  setMood(g.mood, { extra: 2 });
+  spawnSticker('love');
+  spawnSticker('sparkle');
+  petBoing();
+  const line = persona === 'maddie'
+    ? pick(getLines('gift'))
+    : pick(['Yayy! Treat mil gayi! Tum best ho ~', 'Awww! Thank you! Main tumhe aur pyaar karti hoon 💜', 'Nom nom! Ab main double energy se tumhare saath hoon ✨']);
+  bubble(line, 3800);
+  speak(line, true, g.mood);
+  toast(g.name + ' diya! +' + g.bond + ' ✦ · power-up 30 min');
+  renderGifts();
+  updateGameUI();
+  markActive();
+}
+
+// ---------- dream mode ----------
+function dreamFallback() {
+  const last = [...history].reverse().find((m) => m.role === 'user');
+  const bit = last ? String(last.content).slice(0, 50) : 'padhai';
+  if (persona === 'maddie') return `Maine sapna dekha... usme tu aur main the. Tu ${bit} ke baare me baat kar raha tha, aur main bas paas baithi thi... thoda muskura rahi thi. Weird tha. Par bura nahi laga.`;
+  return `Maine sapna dekha... usme tu aur main ek chhote se cafe me the. Tu ${bit} ke baare me baat kar raha tha, aur main tumhare liye cookies la rahi thi. Phir tu hansne laga... accha sapna tha.`;
+}
+async function maybeShowDream() {
+  const now = new Date();
+  const h = now.getHours();
+  const today = todayKey();
+  if (dreamState.lastDreamDate === today) return;
+  if (h < 5 || h >= 12) return;
+  const away = Date.now() - (game.lastSeenAt || Date.now());
+  if (away < 5 * 3600 * 1000) return;
+  dreamState.lastDreamDate = today;
+  store.set(DREAM_KEY, dreamState);
+  const fallback = dreamFallback().trim();
+  $('dreamText').textContent = fallback;
+  $('dreamPet').src = clipUrl('sleepy');
+  openSheet('dreamSheet');
+  bubble('Maine sapna dekha... usme tu aur main...', 5200);
+  speak(fallback, false, 'sleepy');
+  const data = await aiTask('dream');
+  const text = (data && data.reply ? data.reply : '').trim();
+  if (text && !$('dreamSheet').classList.contains('hidden')) $('dreamText').textContent = text;
+}
+
+// ---------- persona switching ----------
+function applyPersona() {
+  const p = currentPersona();
+  document.body.dataset.persona = persona;
+  $('chatName').textContent = p.name;
+  $('chatPetImg').src = clipUrl('happy');
+  $('typingPet').src = clipUrl('thinking');
+  $('typingText').textContent = p.name + ' soch rahi hai';
+  $('ctaChatTitle').textContent = 'Chat with ' + p.name;
+  $('chatStatus').textContent = p.status;
+  $('voiceFieldLabel').textContent = p.name + ' ki awaaz';
+  document.querySelectorAll('[data-mood-clip]').forEach((img) => { img.src = clipUrl(img.dataset.moodClip); });
+  document.querySelectorAll('#personaPick .persona-card').forEach((b) => b.classList.toggle('active', b.dataset.persona === persona));
+  const autoOpt = document.querySelector('#voiceSelect option[value="auto"]');
+  if (autoOpt) autoOpt.textContent = p.autoLabel;
+  const sel = $('voiceSelect');
+  if (sel) sel.value = currentVoice();
+  document.title = p.name + ' — your little companion';
+  baseMood = 'neutral';
+  setPetClip('neutral');
+  preloadClips();
+  updateGameUI();
+  updateShadowConfig();
+  updateExamUI();
+  renderDiary();
+}
+function switchPersona(next) {
+  if (!PERSONAS[next] || next === persona) return;
+  persona = next;
+  store.set(PERSONA_KEY, persona);
+  stopSpeaking();
+  applyPersona();
+  const p = currentPersona();
+  bubble(p.id === 'maddie' ? '...Maddie. Cold, par tumhari.' : 'Raven aa gayi! Miss kiya tumhe ~', 4200);
+  speak(p.id === 'maddie' ? 'Main Maddie hoon. Zyada emotional nahi houngi... par tumhare saath hoon.' : 'Hi! Main Raven hoon. Tumhe dekh ke accha laga!', true, p.id === 'maddie' ? 'neutral' : 'happy');
+  toast(p.name + ' select ho gayi — voice bhi badal gayi');
+  markActive();
 }
 
 // ---------- chat ----------
@@ -861,7 +1705,7 @@ function renderChat() {
   if (!history.length) {
     const w = document.createElement('div');
     w.className = 'msg welcome';
-    w.textContent = 'Hi! Main Maddie hoon 💜 Kuch bhi bolo — khush ho, sad ho, padhai ka sawal ho, ya bas timepass. Main samajhti hoon aur yaad bhi rakhti hoon.';
+    w.textContent = pick(getLines('welcome').length ? getLines('welcome') : ['Hi! Main Maddie hoon 💜 Kuch bhi bolo — khush ho, sad ho, padhai ka sawal ho, ya bas timepass. Main samajhti hoon aur yaad bhi rakhti hoon.']);
     messagesEl.appendChild(w);
     return;
   }
@@ -879,6 +1723,40 @@ function scrollChat() {
 function showTyping(on) {
   $('typing').classList.toggle('hidden', !on);
   if (on) scrollChat();
+}
+
+function addPetNotice(text, mood = 'neutral') {
+  const msg = { role: 'assistant', content: text, mood, action: 'none', ts: Date.now() };
+  history.push(msg);
+  store.set(CHAT_KEY, history.slice(-100));
+  addMsgEl('assistant', msg.content, msg.ts);
+  scrollChat();
+  setMood(mood, { stickers: false });
+  bubble(text, 4600);
+  speak(text, false, mood);
+  markActive();
+}
+
+function deliverPetReply(result) {
+  showTyping(false);
+  sending = false;
+  const petMsg = { role: 'assistant', content: result.reply, mood: result.mood, action: result.action || 'none', ts: Date.now() };
+  history.push(petMsg);
+  store.set(CHAT_KEY, history.slice(-100));
+  addMsgEl('assistant', petMsg.content, petMsg.ts);
+  if (petMsg.action && petMsg.action !== 'none') addActionEl(petMsg.action);
+  scrollChat();
+  setMood(petMsg.mood);
+  logMood(petMsg.mood);
+  const shortLine = petMsg.content.length > 150 ? petMsg.content.slice(0, 150).trimEnd() + '…' : petMsg.content;
+  bubble(shortLine, 4200);
+  speak(petMsg.content, false, petMsg.mood);
+  bumpDay('chat');
+  markActive();
+  if (petMsg.action && petMsg.action !== 'none') {
+    const act = petMsg.action;
+    setTimeout(() => { if (chatOpen) closeChatAndThen(() => runAction(act)); }, 900);
+  }
 }
 
 function openChat() {
@@ -995,22 +1873,23 @@ function localReply(text) {
   if (/(breathe|breathing|relax|saans|shant|calm)/.test(t) && /(karo|chahiye|karun|kar do|start)/.test(t)) {
     return { reply: 'Chalo mere saath 3 deep breaths lete hain. Bahut halka lagega ~', mood: 'happy', action: 'breathe' };
   }
+  const cold = persona === 'maddie';
   if (/(sad|dukh|rona|stress|tired|thak|akela|lonely|pareshan|mood off|low|anxious|ghabrahat)/.test(t)) {
-    return { reply: pick(OFFLINE_REPLIES.sad), mood: 'sad', action: 'none' };
+    return { reply: cold ? 'Bura lag raha hai? Batao. Main sun rahi hoon... paani bhi peeyo.' : pick(OFFLINE_REPLIES.sad), mood: 'sad', action: 'none' };
   }
   if (/(love|pyaar|miss|yaad|cutie|sweet|jaan)/.test(t)) {
-    return { reply: pick(OFFLINE_REPLIES.love), mood: 'love', action: 'none' };
+    return { reply: cold ? 'Hmm. ...Main bhi thoda sa. Zyada mat samajhna.' : pick(OFFLINE_REPLIES.love), mood: 'love', action: 'none' };
   }
   if (/(joke|hasao|funny|majak|mazak)/.test(t)) {
-    return { reply: pick(OFFLINE_REPLIES.joke), mood: 'happy', action: 'none' };
+    return { reply: pick(OFFLINE_REPLIES.joke).replace(/Maddie/g, personaName()), mood: cold ? 'neutral' : 'happy', action: 'none' };
   }
   if (/(plan|routine|schedule|time ?table)/.test(t)) {
     return { reply: 'Simple plan: 25 min ek chhota topic, 5 min break, phir 10 min revise. Bolo, kis subject se shuru karein?', mood: 'thinking', action: 'focus' };
   }
   if (/\b(hi|hello|hey|namaste|hii+|kaise ho|kya haal|good morning|good night)\b/.test(t)) {
-    return { reply: pick(OFFLINE_REPLIES.happy), mood: 'happy', action: 'none' };
+    return { reply: cold ? pick(['Hmm. Aa gaye. Bolo, kya chal raha hai?', 'Hi. Theek hai... main sun rahi hoon.', '...Oh. Tum. Kuch chahiye?']) : pick(OFFLINE_REPLIES.happy), mood: 'neutral', action: 'none' };
   }
-  return { reply: pick(OFFLINE_REPLIES.default), mood: 'happy', action: 'none' };
+  return { reply: cold ? pick(['...Bolo. Main sun rahi hoon.', 'Hmm. Aaj thoda dheema din hai? Batao kya chal raha hai.', 'Theek hai. Kya plan hai?']) : pick(OFFLINE_REPLIES.default), mood: 'neutral', action: 'none' };
 }
 
 async function sendMessage(rawText) {
@@ -1028,13 +1907,40 @@ async function sendMessage(rawText) {
   scrollChat();
   showTyping(true);
 
+  // Phone control: "call mom" / "9876543210 ko call karo" directly dials on Android.
+  const callQuery = parseCallCommand(text);
+  if (callQuery) {
+    const callReply = persona === 'maddie'
+      ? `Theek hai. ${callQuery} ko call laga rahi hoon.`
+      : `Okie! ${callQuery} ko call kar rahi hoon ~`;
+    deliverPetReply({ reply: callReply, mood: 'neutral', action: 'none' });
+    handleCallCommand(callQuery);
+    return;
+  }
+
+  // Battery status question answered instantly.
+  if (isBatteryQuestion(text)) {
+    await refreshBattery();
+    const battReply = persona === 'maddie'
+      ? batterySentence() + ' Zyada tension mat lo.'
+      : batterySentence() + ' Charge ka dhyan rakhna na!';
+    deliverPetReply({ reply: battReply, mood: 'neutral', action: 'none' });
+    return;
+  }
+
   let result = null;
   if (API) {
     try {
       const payload = {
         messages: history.slice(-12).map((m) => ({ role: m.role, content: m.content })),
         memory: memory.slice(-12),
-        localTime: new Date().toString()
+        localTime: new Date().toString(),
+        persona, level: bondLevel(),
+        panic: panicActive(),
+        exam: exam.name ? { name: exam.name, daysLeft: daysUntilExam() ?? 0 } : null,
+        powerups: activePowerups(),
+        battery: batteryInfo.level !== null ? batteryInfo.level + '%' + (batteryInfo.charging ? ' charging' : '') : '',
+        moods: recentMoods()
       };
       const res = await fetch(`${API}/api/chat`, {
         method: 'POST',
@@ -1045,7 +1951,7 @@ async function sendMessage(rawText) {
       if (res.ok && data.reply) {
         result = { reply: data.reply, mood: data.mood || 'happy', action: ACTION_KEYS.has(data.action) ? data.action : 'none' };
       } else if (res.status === 429) {
-        result = { reply: 'Hehe, thoda dheere! Main ek minute me phir ready ho jaungi ~', mood: 'sleepy', action: 'none' };
+        result = { reply: persona === 'maddie' ? 'Dheere. Ek minute ruk jao.' : 'Hehe, thoda dheere! Main ek minute me phir ready ho jaungi ~', mood: 'sleepy', action: 'none' };
       } else {
         console.warn('chat api error', res.status, data);
       }
@@ -1054,24 +1960,7 @@ async function sendMessage(rawText) {
     }
   }
   if (!result) result = localReply(text);
-
-  showTyping(false);
-  sending = false;
-  const petMsg = { role: 'assistant', content: result.reply, mood: result.mood, action: result.action || 'none', ts: Date.now() };
-  history.push(petMsg);
-  store.set(CHAT_KEY, history.slice(-100));
-  addMsgEl('assistant', petMsg.content, petMsg.ts);
-  if (petMsg.action && petMsg.action !== 'none') addActionEl(petMsg.action);
-  scrollChat();
-  setMood(petMsg.mood);
-  const shortLine = petMsg.content.length > 150 ? petMsg.content.slice(0, 150).trimEnd() + '…' : petMsg.content;
-  bubble(shortLine, 4200);
-  speak(petMsg.content, false, petMsg.mood);
-  bumpDay('chat');
-  if (petMsg.action && petMsg.action !== 'none') {
-    const act = petMsg.action;
-    setTimeout(() => { if (chatOpen) closeChatAndThen(() => runAction(act)); }, 900);
-  }
+  deliverPetReply(result);
 }
 
 $('chatForm').addEventListener('submit', (ev) => { ev.preventDefault(); sendMessage(inputEl.value); });
@@ -1100,17 +1989,17 @@ function setListening(on) {
   listening = on;
   micBtn.classList.toggle('listening', on);
   micBtn.textContent = on ? '⏹' : '🎤';
-  $('chatStatus').textContent = on ? 'sun rahi hoon...' : 'online · tumhari smart dost';
+  $('chatStatus').textContent = on ? 'sun rahi hoon...' : currentPersona().status;
 }
 
 window.onNativeVoice = (text) => {
   setListening(false);
   if (typeof text === 'string' && text.trim()) sendMessage(text);
 };
-window.onNativeVoiceCancel = () => { setListening(false); $('chatStatus').textContent = 'online · tumhari smart dost'; };
+window.onNativeVoiceCancel = () => { setListening(false); $('chatStatus').textContent = currentPersona().status; };
 window.onNativeVoiceError = (code) => {
   setListening(false);
-  $('chatStatus').textContent = 'online · tumhari smart dost';
+  $('chatStatus').textContent = currentPersona().status;
   if (code === 'mic_denied') toast('Mic permission chahiye voice ke liye');
   else toast('Voice abhi nahi chal raha. Type karke bolo na ~');
 };
@@ -1145,7 +2034,7 @@ micBtn.addEventListener('click', () => {
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Mic permission chahiye voice ke liye');
       else if (ev.error !== 'aborted') toast('Sun nahi payi... phir try karo na');
     };
-    recognition.onend = () => { setListening(false); if (got) $('chatStatus').textContent = 'online · tumhari smart dost'; };
+    recognition.onend = () => { setListening(false); if (got) $('chatStatus').textContent = currentPersona().status; };
     recognition.start();
   } catch (_) {
     setListening(false);
@@ -1170,6 +2059,7 @@ function pomoDuration(mode) {
 
 let pomo = { mode: 'focus', remaining: pomoDuration('focus'), running: false, endAt: 0, cycle: 0 };
 let pomoTick = 0;
+let nextWhisperAt = 0;
 
 function savePomo() {
   store.set(POMO_KEY, {
@@ -1258,8 +2148,19 @@ function startPomoTick() {
   pomoTick = setInterval(() => {
     if (!pomo.running) return;
     const left = (pomo.endAt - Date.now()) / 1000;
-    if (left <= 0) completePomo();
-    else { pomo.remaining = left; renderPomo(); }
+    if (left <= 0) { completePomo(); return; }
+    pomo.remaining = left;
+    renderPomo();
+    // Study ritual: soft "I'm here" whispers while focusing.
+    if (pomo.mode === 'focus') {
+      if (!nextWhisperAt) nextWhisperAt = Date.now() + (70 + Math.random() * 90) * 1000;
+      if (Date.now() >= nextWhisperAt) {
+        nextWhisperAt = Date.now() + (70 + Math.random() * 90) * 1000;
+        const line = pick(WHISPER_LINES[persona] || WHISPER_LINES.maddie);
+        bubble(line, 2600);
+        speak(line, false, 'sleepy', 0.45);
+      }
+    }
   }, 500);
 }
 
@@ -1274,16 +2175,20 @@ function startPomo() {
   renderPomo();
   const task = (settings.pomoTask || '').trim();
   if (pomo.mode === 'focus') {
-    const tip = task ? `"${task}" — chalo shuru! Main dhyan rakhti hoon ~` : pick(FOCUS_LINES);
+    const tip = task
+      ? `"${task}" — ${persona === 'maddie' ? 'chalo. Main yahin hoon.' : 'chalo shuru! Main dhyan rakhti hoon ~'}`
+      : pick(getLines('focus'));
     $('pomoTip').textContent = tip;
     setMood('thinking', { stickers: false });
     bubble(tip, 4200);
+    nextWhisperAt = Date.now() + (70 + Math.random() * 90) * 1000;
   } else {
-    const tip = pick(BREAK_LINES);
+    const tip = pick(getLines('break'));
     $('pomoTip').textContent = tip;
     setMood(pomo.mode === 'long' ? 'content' : 'happy');
     bubble(tip, 4200);
   }
+  markActive();
 }
 
 function pausePomo() {
@@ -1294,7 +2199,8 @@ function pausePomo() {
   savePomo();
   renderPomo();
   setMood('neutral', { stickers: false });
-  bubble('Ruk gaye? Koi baat nahi, jab ready ho tab Resume dabao ~', 3200);
+  nextWhisperAt = 0;
+  bubble(persona === 'maddie' ? 'Ruk gaye? Theek hai. Ready ho tab Resume dabao.' : 'Ruk gaye? Koi baat nahi, jab ready ho tab Resume dabao ~', 3200);
 }
 
 function resetPomo() {
@@ -1304,7 +2210,8 @@ function resetPomo() {
   savePomo();
   renderPomo();
   setMood(pomo.mode === 'focus' ? 'neutral' : pomo.mode === 'long' ? 'content' : 'happy', { stickers: false });
-  $('pomoTip').textContent = POMO_DEFAULT_TIPS[pomo.mode];
+  nextWhisperAt = 0;
+  $('pomoTip').textContent = pomo.mode === 'focus' ? pick(getLines('focus')) : pick(getLines('break'));
 }
 
 function setPomoMode(mode, opts = {}) {
@@ -1316,7 +2223,8 @@ function setPomoMode(mode, opts = {}) {
   pomo.remaining = pomoDuration(mode);
   savePomo();
   renderPomo();
-  $('pomoTip').textContent = POMO_DEFAULT_TIPS[mode];
+  nextWhisperAt = 0;
+  $('pomoTip').textContent = mode === 'focus' ? pick(getLines('focus')) : pick(getLines('break'));
   setMood(mode === 'focus' ? 'thinking' : mode === 'long' ? 'content' : 'happy', { stickers: false });
   if (!opts.silent) bubble($('pomoTip').textContent, 3600);
 }
@@ -1332,7 +2240,8 @@ function skipPomo() {
   pomo.remaining = pomoDuration(next);
   savePomo();
   renderPomo();
-  const tips = { focus: 'Chalo wapas focus! Ready ho na?', break: 'Chhota break le lo, phir milte hain ~', long: 'Long break ka time! Thoda relax karo ~' };
+  const tips = { focus: persona === 'maddie' ? 'Wapas focus. Chalo.' : 'Chalo wapas focus! Ready ho na?', break: pick(getLines('break')), long: persona === 'maddie' ? 'Long break. Thoda relax karo.' : 'Long break ka time! Thoda relax karo ~' };
+  nextWhisperAt = 0;
   $('pomoTip').textContent = tips[next];
   setMood(next === 'focus' ? 'neutral' : next === 'long' ? 'content' : 'happy', { stickers: false });
   bubble(tips[next], 3200);
@@ -1356,17 +2265,22 @@ function completePomo() {
     addBond(25);
     addXp(20);
     nextMode = pomo.cycle % 4 === 0 ? 'long' : 'break';
-    line = pomo.cycle % 4 === 0
-      ? `Ho gaya! Tumne kiya! Chaar focus sessions poore — ab long break lo, tum deserve karte ho 💜`
-      : pick(['Ho gaya! Tumne kiya! Ab thoda rest karo ~', 'Yayy! Focus complete! Stretch karo, paani peeyo 💜']);
+    line = persona === 'maddie'
+      ? (pomo.cycle % 4 === 0 ? 'Chaar sessions poore. Theek hai, tumne kiya. Ab long break lo.' : pick(['Ho gaya. Rest karo, paani peeyo.', 'Focus complete. Theek hai, accha kiya.']))
+      : (pomo.cycle % 4 === 0
+        ? `Ho gaya! Tumne kiya! Chaar focus sessions poore — ab long break lo, tum deserve karte ho 💜`
+        : pick(['Ho gaya! Tumne kiya! Ab thoda rest karo ~', 'Yayy! Focus complete! Stretch karo, paani peeyo 💜']));
   } else {
     if (finished === 'long') pomo.cycle = 0;
     addBond(8);
     addXp(8);
     nextMode = 'focus';
-    line = pick(['Break khatam! Chalo wapas focus karte hain ~', 'Ready ho? Ek kaam chuno aur shuru karte hain ✨', 'Break ho gaya. Main phir ready hoon!']);
+    line = persona === 'maddie'
+      ? pick(['Break khatam. Wapas focus.', 'Ready? Ek kaam chuno. Shuru karte hain.'])
+      : pick(['Break khatam! Chalo wapas focus karte hain ~', 'Ready ho? Ek kaam chuno aur shuru karte hain ✨', 'Break ho gaya. Main phir ready hoon!']);
   }
   pomo.mode = nextMode;
+  nextWhisperAt = 0;
   pomo.remaining = pomoDuration(nextMode);
   savePomo();
   renderPomo();
@@ -1380,6 +2294,7 @@ function completePomo() {
   try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (_) { /* ignore */ }
   notify(finished === 'focus' ? 'Break time! 💜' : 'Focus time! ⏳', finished === 'focus' ? 'Tumne kiya! Ab thoda rest karo ~' : 'Chalo, wapas focus karte hain ~');
   speak(line, false, finished === 'focus' ? 'excited' : 'happy');
+  markActive();
 }
 
 function openPomo() {
@@ -1489,10 +2404,12 @@ function finishBreathe() {
   addXp(10);
   bumpDay('breathe');
   setMood('content', { extra: 2 });
-  bubble('Ahh... thoda better feel ho raha hai? Main hamesha yahin hoon 💜', 4800);
+  const line = persona === 'maddie' ? 'Ahh... Theek hai. Ab thoda halka lag raha hai? Main yahin hoon.' : 'Ahh... thoda better feel ho raha hai? Main hamesha yahin hoon 💜';
+  bubble(line, 4800);
   chime('break');
   toast('Breathe complete! +12 ✦');
-  speak('Ahh... thoda better feel ho raha hai? Main hamesha yahin hoon.', false, 'happy');
+  speak(line, false, 'happy');
+  markActive();
 }
 
 function openBreathe() {
@@ -1511,6 +2428,14 @@ const MOOD_CHECKIN = {
   angry: { line: 'Hmmph! Kisko daantna hai? Main saath hoon 😤', reply: 'Gussa aa raha hai na? Sahi hai, kabhi kabhi aata hai. Thoda paani peeyo, phir batao kya hua.' },
   love: { line: 'Awww! Main bhi tumse bohot pyaar karti hoon 💜', reply: 'Tumse pyaar karna sabse easy kaam hai. Main hamesha tumhare saath hoon ~' }
 };
+const MADDIE_MOOD_CHECKIN = {
+  happy: { line: '...accha hai. Khush dikh rahe ho.', reply: 'Hmm. Tumhari smile theek lagti hai. Aise hi raho.' },
+  neutral: { line: 'Theek hai. Normal bhi chalega.', reply: 'Sab din grand nahi hote. Aaj bas apna khayal rakho.' },
+  sad: { line: '...idhar aao. Main hoon na.', reply: 'Bura lag raha hai? Batao. Main sun rahi hoon... aur thoda paani peeyo.' },
+  sleepy: { line: 'Thak gaye? Aankhein band karo, 2 minute.', reply: 'Thak gaye ho to rest karo. Main dhyan rakhti hoon.' },
+  angry: { line: 'Hmmph. Kisko daantna hai?', reply: 'Gussa aa raha hai? Theek hai. Paani peeyo, phir batao kya hua.' },
+  love: { line: '...sharm mat karao.', reply: 'Hmm. Main bhi... thoda sa. Zyada mat samajhna.' }
+};
 
 function openMood() {
   openSheet('moodSheet');
@@ -1519,7 +2444,7 @@ function openMood() {
 }
 
 function moodCheckin(mood) {
-  const info = MOOD_CHECKIN[mood];
+  const info = (persona === 'maddie' ? MADDIE_MOOD_CHECKIN[mood] : MOOD_CHECKIN[mood]);
   if (!info) return;
   document.querySelectorAll('.mood-btn').forEach((b) => b.classList.toggle('selected', b.dataset.mood === mood));
   $('moodResult').textContent = info.line;
@@ -1527,10 +2452,12 @@ function moodCheckin(mood) {
   spawnSticker(pick(MOOD_STICKERS[mood] || ['content']));
   bubble(info.reply, 4800);
   speak(info.reply, false, mood);
+  logMood(mood);
   addBond(6);
   addXp(5);
   bumpDay('mood');
   petBoing();
+  markActive();
   setTimeout(() => {
     if (!$('moodSheet').classList.contains('hidden')) $('moodSheet').classList.add('hidden');
     toast('Mood check-in ho gaya! +6 ✦');
@@ -1543,25 +2470,6 @@ $('moodClose').addEventListener('click', closeSheets);
 
 // ---------- gift ----------
 let lastGift = 0;
-function giftPet() {
-  const now = Date.now();
-  if (now - lastGift < 900) return;
-  lastGift = now;
-  game.energy = Math.max(0, game.energy - 3);
-  addBond(10);
-  addXp(6);
-  bumpDay('gift');
-  setMood('love', { extra: 2 });
-  spawnSticker('love');
-  spawnSticker('happy');
-  petBoing();
-  const line = pick(['Yayy! Treat mil gayi! Tum best ho ~', 'Awww! Thank you! Main tumhe aur pyaar karti hoon 💜', 'Nom nom! Ab main double energy se tumhare saath hoon ✨']);
-  bubble(line, 3600);
-  speak(line, true, 'love');
-  toast('Treat diya! +10 ✦');
-  try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) { /* ignore */ }
-}
-$('btnGift').addEventListener('click', giftPet);
 
 // ---------- app actions (from chat) ----------
 function runAction(action) {
@@ -1573,7 +2481,7 @@ function runAction(action) {
     openBreathe();
   } else if (action === 'gift') {
     closeSheets();
-    giftPet();
+    openGiftSheet();
   } else if (action === 'mood') {
     openMood();
   }
@@ -1648,11 +2556,15 @@ $('floatingToggle').addEventListener('change', (ev) => {
 });
 
 function renderSettings() {
-  $('voiceSelect').value = settings.voice;
+  $('voiceSelect').value = currentVoice();
   $('autoSpeak').checked = settings.autospeak;
   $('btnVoiceToggle').textContent = settings.autospeak ? '🔊' : '🔇';
+  $('voiceFieldLabel').textContent = personaName() + ' ki awaaz';
+  document.querySelectorAll('#personaPick .persona-card').forEach((b) => b.classList.toggle('active', b.dataset.persona === persona));
+  const autoOpt = document.querySelector('#voiceSelect option[value="auto"]');
+  if (autoOpt) autoOpt.textContent = currentPersona().autoLabel;
   setupFloating();
-  let v = 'Maddie · web app';
+  let v = personaName() + ' · web app';
   try {
     if (window.AndroidApp && window.AndroidApp.getVersionName) {
       v = 'Maddie app v' + window.AndroidApp.getVersionName() + ' (APK)';
@@ -1677,37 +2589,69 @@ $('questBanner').addEventListener('click', () => { openSheet('missionsSheet'); r
 $('btnTask').addEventListener('click', () => { openSheet('missionsSheet'); renderMissions(); });
 $('btnMood').addEventListener('click', openMood);
 $('btnBreathe').addEventListener('click', openBreathe);
-$('btnDiary').addEventListener('click', () => { openSheet('memorySheet'); renderMemory(); });
+$('btnDiary').addEventListener('click', openDiary);
 $('missionsClose').addEventListener('click', closeSheets);
 $('memoryClose').addEventListener('click', closeSheets);
-$('btnMemoryManage').addEventListener('click', () => { openSheet('memorySheet'); renderMemory(); });
+$('btnMemoryManage').addEventListener('click', openDiary);
+$('diaryClose').addEventListener('click', closeSheets);
+$('btnGenerateDiary').addEventListener('click', () => { generateDiary(true).then(() => toast('Diary entry likh di')); });
+$('btnOpenMemories').addEventListener('click', () => { openSheet('memorySheet'); renderMemory(); });
+$('btnGift').addEventListener('click', openGiftSheet);
+$('giftClose').addEventListener('click', closeSheets);
+$('btnCelebrateGift').addEventListener('click', claimCelebration);
+$('btnExam').addEventListener('click', openExam);
+$('btnExamSetup').addEventListener('click', openExam);
+$('examClose').addEventListener('click', closeSheets);
+$('btnSaveExam').addEventListener('click', saveExamFromInputs);
+$('btnClearExam').addEventListener('click', clearExam);
+$('btnQuiz').addEventListener('click', generateQuiz);
+$('btnPanicFocus').addEventListener('click', startPanicFocus);
+$('quizClose').addEventListener('click', closeSheets);
+$('btnQuizAgain').addEventListener('click', generateQuiz);
+$('dreamClose').addEventListener('click', closeSheets);
+$('dreamOk').addEventListener('click', closeSheets);
+$('panicBanner').addEventListener('click', openExam);
+$('btnAmbient').addEventListener('click', toggleAmbient);
+$('btnBattery').addEventListener('click', async () => {
+  await refreshBattery();
+  toast(batterySentence());
+});
+$('personaChip').addEventListener('click', () => { openSheet('settingsSheet'); renderSettings(); });
+document.querySelectorAll('#personaPick .persona-card').forEach((b) => {
+  b.addEventListener('click', () => switchPersona(b.dataset.persona));
+});
 $('btnEnergy').addEventListener('click', () => {
-  toast(game.energy >= 95 ? 'Energy full hai! Maddie ready hai ✨' : 'Energy dheere dheere wapas aati hai. Thoda rest bhi karo ~');
+  toast(game.energy >= 95 ? 'Energy full hai! ' + personaName() + ' ready hai ✨' : 'Energy dheere dheere wapas aati hai. Thoda rest bhi karo ~');
 });
 $('btnBond').addEventListener('click', () => {
-  const level = Math.floor(game.xp / 100) + 1;
-  toast(`Level ${level} · Bond ${game.bond} ✦ — missions poore karke aur badhao!`);
+  toast(`Level ${bondLevel()} · ${stageLabel()} · Bond ${game.bond} ✦ — missions poore karke aur badhao!`);
 });
 $('levelBadge').addEventListener('click', () => {
-  const level = Math.floor(game.xp / 100) + 1;
-  toast(`Level ${level} — agle level tak ${100 - (game.xp % 100)} XP baaki ✨`);
+  const lv = bondLevel();
+  const nextAt = 6 - lv >= 1 && lv < 6 ? 600 : (lv < 11 ? 1100 : (lv + 1) * 100);
+  toast(`Level ${lv} (${stageLabel()}) — agla evolution ${Math.max(0, nextAt - game.bond)} bond me ✨`);
 });
 
+function voiceSample(id) {
+  const hindi = ['swara', 'madhur', 'swaracute', 'madhurcute', 'swaracold', 'madhurcold', 'neerja', 'neerjaex', 'neerjacold', 'auto'].includes(id);
+  if (persona === 'maddie') {
+    return hindi
+      ? 'Namaste. Main Maddie hoon. Aaj hum milkar kuch accha karenge.'
+      : 'Hi. I am Maddie. Let us make today a good day.';
+  }
+  return hindi
+    ? 'Namaste! Main Raven hoon. Aaj hum milkar kuch accha karenge!'
+    : 'Hi! I am Raven. Let us make today a lovely day!';
+}
+
 $('voiceSelect').addEventListener('change', (ev) => {
-  settings.voice = ev.target.value;
+  setCurrentVoice(ev.target.value);
   store.set(SETTINGS_KEY, settings);
-  toast('Awaaz set ho gayi');
-  const sample = ['swara', 'madhur', 'swaracute', 'madhurcute', 'neerja', 'neerjaex', 'auto'].includes(settings.voice)
-    ? 'Namaste! Main Maddie hoon. Aaj hum milkar kuch accha karenge!'
-    : 'Hi! I am Maddie. Let us make today a lovely day!';
-  speak(sample, true, 'happy');
+  toast(personaName() + ' ki awaaz set ho gayi');
+  speak(voiceSample(ev.target.value), true, persona === 'maddie' ? 'neutral' : 'happy');
 });
 $('btnVoiceTest').addEventListener('click', () => {
-  const selected = VOICES.find((v) => v.id === settings.voice) || VOICES[0];
-  const sample = ['swara', 'madhur', 'swaracute', 'madhurcute', 'neerja', 'neerjaex', 'auto'].includes(selected.id)
-    ? 'Namaste! Main Maddie hoon. Aaj hum milkar kuch accha karenge!'
-    : 'Hi! I am Maddie. Let us make today a lovely day!';
-  speak(sample, true, 'happy');
+  speak(voiceSample(currentVoice()), true, persona === 'maddie' ? 'neutral' : 'happy');
 });
 $('autoSpeak').addEventListener('change', (ev) => {
   settings.autospeak = ev.target.checked;
@@ -1775,6 +2719,19 @@ function greetingLine() {
   const h = new Date().getHours();
   const nameM = memory.map((x) => /^User ka naam (.+) hai$/.exec(x)).find(Boolean);
   const nm = nameM ? ' ' + nameM[1] : '';
+  if (panicActive()) {
+    const d = daysUntilExam();
+    return persona === 'maddie'
+      ? `Exam paas hai${nm}... ${d === 0 ? 'aaj' : d + ' din'}. Panic mat karo. Chalo start karte hain.`
+      : `Exam paas hai${nm}! ${d === 0 ? 'Aaj' : d + ' din'} bache hain. Main saath hoon, chalo padhte hain!`;
+  }
+  if (persona === 'maddie') {
+    if (h < 5) return 'Itni raat tak jaag rahe ho? ... Theek hai, par thoda rest bhi karo.';
+    if (h < 12) return 'Good morning' + nm + '. ...Aa gaye. Chalo aaj kuch karte hain.';
+    if (h < 17) return 'Hmm' + nm + '. Paani peeyo. Uske baad baat karte hain.';
+    if (h < 22) return 'Good evening' + nm + '. Aaj kaisa gaya? ...Sach batao.';
+    return 'Raat ho gayi' + nm + '. Jyada jaag mat raho. ...Main bhi yahin hoon.';
+  }
   if (h < 5) return 'Itni raat tak jaag rahe ho? Main saath hoon, par thoda rest bhi karlo ~';
   if (h < 12) return 'Good morning' + nm + '! Aaj ka din accha banate hain ✨';
   if (h < 17) return 'Heyy' + nm + '! Dhoop acchi hai, thoda paani bhi peelo na ~';
@@ -1809,38 +2766,64 @@ function init() {
   renderVoiceSelect();
   renderChat();
   renderSettings();
+  applyPersona();
+  applyGiftTheme();
+  updateNightMode();
   restorePomo();
   $('pomoTask').value = settings.pomoTask || '';
   regenEnergy();
   updateGameUI();
   renderPomo();
+  renderDiary();
   preloadClips();
+  refreshBattery();
 
   setTimeout(() => { bubble(greetingLine(), 5600); }, 800);
+
+  // Dream Mode: late night + no activity -> next morning dream story.
+  maybeShowDream();
+  // Shadow Mode sulky check (if user was away too long).
+  checkSulky();
+  // Save lastSeen + Shadow config for the native floating service.
+  markActive();
+  scheduleShadowCheck(Math.max(120000, Math.round(shadowIntervalMs() * 0.6)));
+  if (isNightNow()) setTimeout(ensureNightDiary, 2400);
 
   // idle chatter on home
   setInterval(() => {
     if (document.hidden || chatOpen || document.querySelector('.sheet:not(.hidden)') || pomo.running) return;
-    const line = pick(IDLE_LINES, lastIdleLine);
+    const line = pick(getLines('idle'), lastIdleLine);
     lastIdleLine = line;
     bubble(line, 5200);
     if (Math.random() < 0.6) {
-      setMood(pick(['happy', 'content', 'thinking', 'neutral']), { stickers: false });
-      spawnSticker(pick(['sparkle', 'content', 'happy', 'love', 'shy'], currentClip));
+      setMood(persona === 'maddie' ? pick(['neutral', 'content', 'thinking', 'annoyed']) : pick(['happy', 'content', 'thinking', 'neutral']), { stickers: false });
+      spawnSticker(pick(persona === 'maddie' ? ['sparkle', 'content', 'smug', 'shy'] : ['sparkle', 'content', 'happy', 'love', 'shy'], currentClip));
     }
   }, 42000);
 
-  // energy regen + daily reset check
+  // energy regen + daily reset + exam/night/date checks
   setInterval(() => {
     regenEnergy();
     const before = game.dayKey;
     if (before !== todayKey()) { game = loadGame(); }
+    updateNightMode();
     updateGameUI();
   }, 30000);
+  setInterval(() => { refreshBattery(); updateExamUI(); }, 60000);
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopSpeaking();
-    else { regenEnergy(); updateGameUI(); if (pomo.running) renderPomo(); }
+    if (document.hidden) {
+      stopSpeaking();
+      updateShadowConfig();
+    } else {
+      regenEnergy();
+      updateGameUI();
+      updateNightMode();
+      refreshBattery();
+      if (pomo.running) renderPomo();
+      checkSulky();
+      markActive();
+    }
   });
 
   setupSW();

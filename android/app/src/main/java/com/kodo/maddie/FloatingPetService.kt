@@ -11,11 +11,17 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -23,20 +29,29 @@ import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.hypot
+import kotlin.random.Random
 
-// Floating Maddie: a foreground service with an overlay bubble. It stays on top of
-// other apps while Maddie is closed/backgrounded, and hides while Maddie is open.
+// Floating pet: foreground service with overlay bubble. Works when Maddie is closed,
+// shows Shadow Mode check-ins + sulky reminders, and long-press toggles soft ambient hum.
 class FloatingPetService : Service() {
 
     companion object {
         const val ACTION_SHOW = "com.kodo.maddie.action.SHOW_PET"
         const val ACTION_HIDE = "com.kodo.maddie.action.HIDE_PET"
         const val ACTION_STOP = "com.kodo.maddie.action.STOP_PET"
+        const val ACTION_UPDATE_CONFIG = "com.kodo.maddie.action.UPDATE_CONFIG"
         private const val CHANNEL_ID = "maddie_floating"
+        private const val SHADOW_CHANNEL_ID = "maddie_shadow"
         private const val NOTIFICATION_ID = 8821
+        private const val SHADOW_NOTIFICATION_ID = 8822
         private const val PREFS = "maddie_prefs"
         private const val KEY_FLOATING = "floating_pet"
+        private const val KEY_SHADOW_CONFIG = "shadow_config"
         private const val TAG = "MaddieFloating"
 
         @Volatile
@@ -45,14 +60,59 @@ class FloatingPetService : Service() {
 
     private var windowManager: WindowManager? = null
     private var overlay: View? = null
+    private var petImage: ImageView? = null
+    private var bubbleText: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var pulseAnim: ObjectAnimator? = null
+    private var ambientPlayer: MediaPlayer? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var bubbleHideRunnable: Runnable? = null
+    private var sulkyShownFor = -1L
+
+    private data class ShadowConfig(
+        val enabled: Boolean = true,
+        val persona: String = "maddie",
+        val personaName: String = "Maddie",
+        val intervalMs: Long = 15 * 60_000L,
+        val lastSeen: Long = System.currentTimeMillis(),
+        val sulkyAfterMs: Long = 14 * 60 * 60_000L,
+        val lines: List<String> = emptyList(),
+        val sulkyLines: List<String> = emptyList()
+    )
+
+    private val shadowRunnable = object : Runnable {
+        override fun run() {
+            val wanted = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FLOATING, false)
+            if (!wanted || overlay == null) {
+                handler.postDelayed(this, 45_000L)
+                return
+            }
+            val cfg = readShadowConfig()
+            if (cfg.enabled && cfg.lines.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                val away = now - cfg.lastSeen
+                val sulky = cfg.sulkyAfterMs > 0 && away > cfg.sulkyAfterMs && sulkyShownFor != cfg.lastSeen
+                val line = if (sulky && cfg.sulkyLines.isNotEmpty()) {
+                    sulkyShownFor = cfg.lastSeen
+                    cfg.sulkyLines.randomOrNull() ?: cfg.lines.random()
+                } else {
+                    cfg.lines.random()
+                }
+                showBubbleLine(line, sulky)
+                postShadowNotification(cfg.personaName, line)
+            }
+            val base = cfg.intervalMs.coerceAtLeast(30_000L)
+            val jitter = Random.nextDouble(0.85, 1.3)
+            handler.postDelayed(this, (base * jitter).toLong())
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         isRunning = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
+        createShadowChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -66,11 +126,13 @@ class FloatingPetService : Service() {
         }
         if (action == ACTION_STOP) {
             hideOverlay()
+            stopAmbient()
             stopSelf()
             return START_NOT_STICKY
         }
         if (!wanted) {
             hideOverlay()
+            stopAmbient()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -82,8 +144,15 @@ class FloatingPetService : Service() {
             return START_NOT_STICKY
         }
         when (action) {
-            ACTION_SHOW -> showOverlay()
+            ACTION_SHOW -> {
+                showOverlay()
+                scheduleShadow(1500L)
+            }
             ACTION_HIDE -> hideOverlay()
+            ACTION_UPDATE_CONFIG -> {
+                scheduleShadow(2500L)
+                refreshIconFromConfig()
+            }
         }
         return START_STICKY
     }
@@ -96,7 +165,42 @@ class FloatingPetService : Service() {
         } else if (overlay == null) {
             showOverlay()
         }
+        scheduleShadow(2500L)
         super.onTaskRemoved(rootIntent)
+    }
+
+    private fun readShadowConfig(): ShadowConfig {
+        val raw = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SHADOW_CONFIG, null)
+        if (raw.isNullOrBlank()) return ShadowConfig()
+        return try {
+            val o = JSONObject(raw)
+            fun list(key: String): List<String> {
+                val arr = o.optJSONArray(key) ?: return emptyList()
+                val out = ArrayList<String>()
+                for (i in 0 until arr.length()) {
+                    val s = arr.optString(i, "").trim()
+                    if (s.isNotEmpty()) out.add(s)
+                }
+                return out
+            }
+            ShadowConfig(
+                enabled = o.optBoolean("enabled", true),
+                persona = o.optString("persona", "maddie"),
+                personaName = o.optString("personaName", "Maddie"),
+                intervalMs = o.optLong("intervalMs", 15 * 60_000L),
+                lastSeen = o.optLong("lastSeen", System.currentTimeMillis()),
+                sulkyAfterMs = o.optLong("sulkyAfterMs", 14 * 60 * 60_000L),
+                lines = list("lines"),
+                sulkyLines = list("sulkyLines")
+            )
+        } catch (_: Exception) {
+            ShadowConfig()
+        }
+    }
+
+    private fun scheduleShadow(delayMs: Long) {
+        handler.removeCallbacks(shadowRunnable)
+        handler.postDelayed(shadowRunnable, delayMs.coerceAtLeast(1000L))
     }
 
     private fun createNotificationChannel() {
@@ -113,16 +217,56 @@ class FloatingPetService : Service() {
         }
     }
 
-    private fun startForegroundCompat() {
+    private fun createShadowChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                SHADOW_CHANNEL_ID,
+                getString(R.string.shadow_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            channel.description = getString(R.string.shadow_channel_desc)
+            channel.setShowBadge(true)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun openIntent(): PendingIntent {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val contentIntent = PendingIntent.getActivity(this, 0, openIntent, flags)
+        return PendingIntent.getActivity(this, 0, openIntent, flags)
+    }
+
+    private fun postShadowNotification(personaName: String, line: String) {
+        try {
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, SHADOW_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            val notif = builder
+                .setContentTitle(personaName)
+                .setContentText(line)
+                .setStyle(Notification.BigTextStyle().bigText(line))
+                .setSmallIcon(R.drawable.ic_stat_maddie)
+                .setContentIntent(openIntent())
+                .setAutoCancel(true)
+                .build()
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify(SHADOW_NOTIFICATION_ID + (System.currentTimeMillis() % 1000).toInt(), notif)
+        } catch (e: Exception) {
+            Log.w(TAG, "shadow notification failed: ${e.message}")
+        }
+    }
+
+    private fun startForegroundCompat() {
         val hideIntent = PendingIntent.getService(
             this, 1,
             Intent(this, FloatingPetService::class.java).setAction(ACTION_STOP),
-            flags
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
@@ -134,7 +278,7 @@ class FloatingPetService : Service() {
             .setContentTitle(getString(R.string.floating_notif_title))
             .setContentText(getString(R.string.floating_notif_text))
             .setSmallIcon(R.drawable.ic_stat_maddie)
-            .setContentIntent(contentIntent)
+            .setContentIntent(openIntent())
             .addAction(0, getString(R.string.floating_notif_hide), hideIntent)
             .setOngoing(true)
             .build()
@@ -146,6 +290,90 @@ class FloatingPetService : Service() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun normalPetDrawable(): Int {
+        val cfg = readShadowConfig()
+        return if (cfg.persona == "raven") R.drawable.pet_floating_raven else R.drawable.pet_floating
+    }
+
+    private fun sulkyPetDrawable(): Int {
+        val cfg = readShadowConfig()
+        return if (cfg.persona == "raven") R.drawable.pet_floating_raven else R.drawable.pet_floating_sulky
+    }
+
+    private fun refreshIconFromConfig() {
+        val cfg = readShadowConfig()
+        val pet = petImage ?: return
+        if (cfg.persona == "raven" && pet.tag != "sulky") {
+            pet.setImageResource(R.drawable.pet_floating_raven)
+        } else if (pet.tag != "sulky") {
+            pet.setImageResource(R.drawable.pet_floating)
+        }
+    }
+
+    private fun showBubbleLine(line: String, sulky: Boolean) {
+        val root = overlay ?: return
+        val bubble = bubbleText ?: return
+        val pet = petImage ?: return
+        bubble.text = line
+        bubble.visibility = View.VISIBLE
+        bubble.alpha = 0f
+        bubble.scaleX = 0.85f
+        bubble.scaleY = 0.85f
+        bubble.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start()
+        if (sulky) {
+            pet.tag = "sulky"
+            pet.setImageResource(sulkyPetDrawable())
+        } else {
+            pet.tag = null
+            pet.setImageResource(normalPetDrawable())
+        }
+        root.animate().cancel()
+        val baseY = root.translationY
+        root.animate()
+            .translationY(baseY - dp(5).toFloat())
+            .setDuration(180)
+            .withEndAction {
+                root.animate().translationY(0f).setDuration(320).start()
+            }
+            .start()
+        bubbleHideRunnable?.let { handler.removeCallbacks(it) }
+        val hide = Runnable {
+            bubble.animate().alpha(0f).setDuration(220).withEndAction {
+                bubble.visibility = View.GONE
+                pet.tag = null
+                pet.setImageResource(normalPetDrawable())
+            }.start()
+        }
+        bubbleHideRunnable = hide
+        handler.postDelayed(hide, 6500L)
+    }
+
+    private fun toggleAmbient() {
+        val playing = ambientPlayer?.isPlaying == true
+        if (playing) {
+            stopAmbient()
+            showBubbleLine("Chup ho gayi. Phir bulao.", false)
+            return
+        }
+        try {
+            val mp = MediaPlayer.create(this, R.raw.ambient_loop) ?: return
+            mp.isLooping = true
+            mp.setVolume(0.42f, 0.42f)
+            mp.start()
+            ambientPlayer = mp
+            showBubbleLine("Shh... bas saans lo. Main paas hoon.", false)
+        } catch (e: Exception) {
+            Log.w(TAG, "ambient failed: ${e.message}")
+        }
+    }
+
+    private fun stopAmbient() {
+        try {
+            ambientPlayer?.let { if (it.isPlaying) it.stop(); it.release() }
+        } catch (_: Exception) { }
+        ambientPlayer = null
+    }
 
     private fun showOverlay() {
         if (overlay != null) return
@@ -159,14 +387,36 @@ class FloatingPetService : Service() {
         val screenW = metrics.widthPixels
         val screenH = metrics.heightPixels
 
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.gravity = Gravity.CENTER_HORIZONTAL
+
+        val bubble = TextView(this)
+        bubble.visibility = View.GONE
+        bubble.setTextColor(Color.parseColor("#3C2A54"))
+        bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        bubble.setTypeface(Typeface.DEFAULT_BOLD)
+        bubble.maxWidth = dp(185)
+        bubble.setBackgroundResource(R.drawable.bg_floating_bubble)
+        bubble.elevation = dp(10).toFloat()
+        bubble.setPadding(dp(9), dp(5), dp(9), dp(5))
+        val bParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        bParams.bottomMargin = dp(3)
+        root.addView(bubble, bParams)
+
         val container = FrameLayout(this)
         container.setBackgroundResource(R.drawable.bg_floating_pet)
         container.elevation = dp(8).toFloat()
         container.contentDescription = getString(R.string.app_name)
+        val cParams = LinearLayout.LayoutParams(size, size)
+        root.addView(container, cParams)
 
         val pet = ImageView(this)
         pet.layoutParams = FrameLayout.LayoutParams(size, size)
-        pet.setImageResource(R.drawable.pet_floating)
+        pet.setImageResource(normalPetDrawable())
         pet.scaleType = ImageView.ScaleType.FIT_CENTER
         val pad = dp(4)
         pet.setPadding(pad, pad, pad, pad)
@@ -190,7 +440,7 @@ class FloatingPetService : Service() {
             y = (screenH * 0.6f).toInt().coerceIn(dp(28), (screenH - size - dp(36)).coerceAtLeast(dp(28)))
         }
 
-        container.setOnTouchListener(object : View.OnTouchListener {
+        root.setOnTouchListener(object : View.OnTouchListener {
             var startX = 0
             var startY = 0
             var downX = 0f
@@ -221,7 +471,8 @@ class FloatingPetService : Service() {
                     }
                     MotionEvent.ACTION_UP -> {
                         container.alpha = 1f
-                        if (!moved && System.currentTimeMillis() - downTime < 700) {
+                        val held = System.currentTimeMillis() - downTime
+                        if (!moved && held < 500) {
                             container.animate()
                                 .scaleX(0.88f).scaleY(0.88f).setDuration(90)
                                 .withEndAction {
@@ -230,6 +481,9 @@ class FloatingPetService : Service() {
                                     openApp()
                                 }
                                 .start()
+                        } else if (!moved && held >= 500) {
+                            // Long-press: toggle soft ambient hum / breathing loop.
+                            toggleAmbient()
                         } else {
                             snapToEdge(wm, v, p, size, screenW, screenH)
                         }
@@ -257,11 +511,13 @@ class FloatingPetService : Service() {
         pulseAnim = anim
 
         try {
-            wm.addView(container, p)
-            overlay = container
+            wm.addView(root, p)
+            overlay = root
+            petImage = pet
+            bubbleText = bubble
             params = p
         } catch (e: Exception) {
-            Log.e(TAG, "addView overlay failed: ${e.message}", e)
+            Log.e(TAG, "addView overlay failed: ${e.message}")
             anim.cancel()
             pulseAnim = null
         }
@@ -286,16 +542,22 @@ class FloatingPetService : Service() {
     private fun hideOverlay() {
         pulseAnim?.cancel()
         pulseAnim = null
+        bubbleHideRunnable?.let { handler.removeCallbacks(it) }
+        bubbleHideRunnable = null
         overlay?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
         }
         overlay = null
+        petImage = null
+        bubbleText = null
         params = null
     }
 
     override fun onDestroy() {
         isRunning = false
+        handler.removeCallbacksAndMessages(null)
         hideOverlay()
+        stopAmbient()
         super.onDestroy()
     }
 

@@ -16,7 +16,16 @@ Ek cute, smart companion pet app: 20 super-res expressions, chat + voice, smart 
 | Interactive pet: tap (voice + reaction), double-tap party, long-press cuddle, petting swipe, pointer tilt, flying clip stickers, idle lines | `frontend/app/app.js` |
 | Chat + mic + auto voice + smart quick replies + app actions | `frontend/app/app.js` |
 | Smart brain: memory of name/likes/exam, actions (focus, breathe, gift, mood), useful Hinglish replies, long chapter explanations (up to 4096 output tokens, ~3,500+ chars) | `worker/src/index.js` |
-| 13 Edge TTS voices including cute Hindi (Swara Cute, Madhur Cute) and cute English (Ana, Maisie) + fallback; mood-based rate/pitch modulation, emoji/markdown cleanup so TTS sirf baat bolta hai, single-voice playback (no double voice), long replies chunked | `worker/src/index.js`, `tts.js`, `drm.js`, `frontend/app/app.js` |
+| 18 Edge TTS voices including 5 Maddie cold voices (Swara Cold, Madhur Cold, Ava Cold, Emma Cold, Neerja Cold), cute Raven voices (Swara Cute, Madhur Cute, Ana, Maisie) + fallback; mood + bond stage + panic voice modulation, emoji/markdown cleanup so TTS sirf baat bolta hai, single-voice playback (no double voice), long replies chunked | `worker/src/index.js`, `tts.js`, `drm.js`, `frontend/app/app.js` |
+| Two personalities: **Maddie** (yellow hoodie, cold/composed, default) and **Raven** (purple hoodie, warm/playful); separate clip sets (`clips/maddie/`, `clips/raven/`), separate default auto voices, separate chat prompts and expression lines | `frontend/app/app.js`, `frontend/app/clips/`, `worker/src/index.js` |
+| Bond-based evolution (Lv 1-5 Shy & Cute, Lv 6-10 Playful & Teasing, Lv 11+ Deep & Protective): lines, clips, voice pitch/rate shift automatically | `frontend/app/app.js`, `worker/src/index.js` |
+| Shadow Mode: check-in lines randomly based on bond level, local notifications + floating bubble animation, sulky expression/message if user away 14h+ | `frontend/app/app.js`, Android `FloatingPetService.kt` |
+| Exam Panic Mode: set exam name/date/subject, serious/worried clips + faster voice within 7 days, Pomodoro shortcut, AI revision quiz from memory, celebration mode + unlocked gift after exam | `frontend/app/app.js`, `worker/src/index.js` |
+| Secret Diary + Night Mode: night theme, auto diary entries from recent chats/moods, manual write button | `frontend/app/app.js` |
+| Voice Echo / Ambient Presence: Ambient Hum button + long-press floating pet plays soft hum/breathing loop; quiet "I'm here" whispers during focus sessions | `frontend/app/app.js`, `FloatingPetService.kt`, `res/raw/ambient_loop.wav` |
+| Virtual gifts with real feel: Hoodie, Coffee, Book, Plushie change Maddie/Raven's expression, background theme, and give 30-min power-ups (energy, memory recall, longer voice replies, comfort) | `frontend/app/app.js` |
+| Dream Mode: after a late night + 5h+ absence, next morning shows a short dream generated from recent chats/moods | `frontend/app/app.js`, `worker/src/index.js` |
+| Phone control: say/type "call mom" or "9876543210 ko call karo" to call directly (Android CALL_PHONE + contacts lookup), battery % in HUD and answers to "battery kitni hai?" | `MainActivity.kt`, `frontend/app/app.js` |
 | Smart Pomodoro: focus/short/long break, 4-session round, task name, 15/25/40/50 min presets, daily stats, chime + notification | `frontend/app/app.js` |
 | Breathe exercise (4-4-6, 3 rounds) + mood check-in + gift + daily missions + bond/XP/levels | `frontend/app/app.js` |
 | "Yaadein" memory sheet (see/forget what Maddie remembers) | `frontend/app/app.js` |
@@ -53,7 +62,7 @@ Floating pet foreground service use karta hai (`SYSTEM_ALERT_WINDOW`, `FOREGROUN
 
 ## Voice list
 
-`auto` (default: Hinglish/Hindi → **Swara Cute**, English → **Ana**), `ana`, `maisie`, `ava`, `emma`, `jenny`, `aria`, `michelle`, `swaracute`, `madhurcute`, `neerja`, `neerjaex`, `swara`, `madhur`.
+Maddie auto (default): Hinglish/Hindi → **Swara Cold**, English → **Ava Cold**, plus `swaracold`, `madhurcold`, `avacold`, `emmacold`, `neerjacold`. Raven auto (default): Hinglish/Hindi → **Swara Cute**, English → **Ana**, plus `swaracute`, `madhurcute`, `ana`, `maisie`, `ava`, `emma`, `jenny`, `aria`, `michelle`, `neerja`, `neerjaex`, `swara`, `madhur`. Har persona ki voice alag save hoti hai.
 
 Voice ka mood ke hisaab se rate/pitch badalta hai (happy/excited thoda tez aur upar, sad/sleepy dheema aur neeche, love soft). Emojis, `**`, `#`, links aur symbols TTS se pehle hata diye jaate hain, isliye voice emoji ka naam nahi bolti. `~` ki jagah natural comma-pause aata hai.
 

@@ -2,7 +2,9 @@
     <string name="app_name">Maddie</string>
     <string name="floating_channel_name">Maddie floating pet</string>
     <string name="floating_channel_desc">Maddie ka floating bubble jab app band ho</string>
-    <string name="floating_notif_title">Maddie tumhare saath hai 💜</string>
-    <string name="floating_notif_text">Tap karke app kholo</string>
+    <string name="floating_notif_title">Maddie tumhare saath hai</string>
+    <string name="floating_notif_text">Tap karke app kholo · long-press se ambient hum</string>
     <string name="floating_notif_hide">Band karo</string>
+    <string name="shadow_channel_name">Maddie yaad dilati hai</string>
+    <string name="shadow_channel_desc">App band hone par Maddie ki chhoti baatein aur yaad</string>
 </resources>

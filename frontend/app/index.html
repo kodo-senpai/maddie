@@ -29,6 +29,9 @@
         <b id="levelNum">1</b>
       </button>
       <div class="hud-right">
+        <button id="btnBattery" class="stat-pill battery" type="button" aria-label="Phone battery">
+          <i class="pill-ico battery-ico">🔋</i><b id="batteryText">--%</b>
+        </button>
         <button id="btnEnergy" class="stat-pill energy" type="button" aria-label="Energy">
           <i class="pill-ico">⚡</i>
           <span class="pill-body"><b id="energyText">100/100</b><span class="mini-bar"><em id="energyBar"></em></span></span>
@@ -41,12 +44,19 @@
     </header>
 
     <div class="hud-sub">
+      <button id="personaChip" class="persona-chip" type="button" aria-label="Switch personality"><span id="personaChipIcon">❄</span><b id="personaChipName">Maddie</b><small id="personaChipStage">Lv 1</small></button>
       <button id="questBanner" class="quest-banner" type="button">
         <span class="quest-tag">DAILY</span>
         <span id="questText" class="quest-text">Maddie se 3 baar baat karo</span>
         <em id="questProgress">0/3</em>
       </button>
     </div>
+
+    <button id="panicBanner" class="panic-banner hidden" type="button">
+      <span class="panic-ico">⚠️</span>
+      <span class="panic-copy"><b id="panicTitle">Panic Mode</b><small id="panicSub">Exam paas hai — focus shuru karo</small></span>
+      <span class="panic-go">Open</span>
+    </button>
 
     <div class="home-mid">
       <div class="side-col left">
@@ -56,20 +66,26 @@
         <button id="btnMood" class="side-btn" type="button" aria-label="Mood check-in">
           <i>🫧</i><span>Mood</span>
         </button>
+        <button id="btnAmbient" class="side-btn" type="button" aria-label="Ambient hum">
+          <i>🎧</i><span>Hum</span>
+        </button>
       </div>
       <div class="side-col right">
         <button id="btnGift" class="side-btn" type="button" aria-label="Give a gift">
           <i>🎁</i><span>Gift</span>
         </button>
-        <button id="btnDiary" class="side-btn" type="button" aria-label="Memories">
-          <i>📖</i><span>Yaadein</span>
+        <button id="btnDiary" class="side-btn" type="button" aria-label="Secret diary">
+          <i>📖</i><span>Diary</span>
+        </button>
+        <button id="btnExam" class="side-btn" type="button" aria-label="Exam and panic mode">
+          <i>📅</i><span>Exam</span>
         </button>
       </div>
 
       <section id="stage" class="stage" aria-label="Maddie the pet">
         <div id="petActor" class="pet-actor">
           <div id="petTilt" class="pet-tilt">
-            <img id="petClip" src="clips/neutral.webp" alt="Maddie" draggable="false">
+            <img id="petClip" src="clips/maddie/neutral.webp" alt="Maddie" draggable="false">
           </div>
         </div>
         <div id="stickerLayer" class="sticker-layer" aria-hidden="true"></div>
@@ -85,7 +101,7 @@
 
       <button id="btnChat" class="cta-main" type="button">
         <span class="cta-spark s1">✦</span><span class="cta-spark s2">✧</span>
-        <span class="cta-text"><b>Chat with Maddie</b><small>baat karo · mic se bhi</small></span>
+        <span class="cta-text"><b id="ctaChatTitle">Chat with Maddie</b><small>baat karo · mic se bhi</small></span>
       </button>
       <p class="credit-mini">Developed by <b>Mendarua</b> · made with 💜</p>
     </div>
@@ -167,18 +183,18 @@
   <!-- CHAT SCREEN -->
   <section id="chatScreen" class="chat hidden" role="dialog" aria-modal="true" aria-label="Chat with Maddie">
     <header class="chat-head">
-      <div class="mini-pet-wrap"><img src="clips/happy.webp" class="mini-pet" alt="Maddie"><i class="online-dot"></i></div>
+      <div class="mini-pet-wrap"><img id="chatPetImg" src="clips/maddie/happy.webp" class="mini-pet" alt="Maddie"><i class="online-dot"></i></div>
       <div class="chat-id">
-        <b>Maddie</b>
-        <span id="chatStatus">online · tumhari smart dost</span>
+        <b id="chatName">Maddie</b>
+        <span id="chatStatus">online · tumhari cold dost</span>
       </div>
       <button id="btnVoiceToggle" class="icon-btn" type="button" aria-label="Toggle voice" title="Auto voice">🔊</button>
       <button id="btnCloseChat" class="icon-btn" type="button" aria-label="Close chat">✕</button>
     </header>
     <div id="messages" class="messages"></div>
     <div id="typing" class="typing hidden" aria-hidden="true">
-      <img src="clips/thinking.webp" class="typing-pet" alt="">
-      <span class="typing-text">Maddie soch rahi hai</span>
+      <img id="typingPet" src="clips/maddie/thinking.webp" class="typing-pet" alt="">
+      <span id="typingText" class="typing-text">Maddie soch rahi hai</span>
       <i></i><i></i><i></i>
     </div>
     <div id="chatSuggestions" class="chat-suggestions" aria-label="Quick replies">
@@ -202,8 +218,13 @@
         <button class="icon-btn sheet-close" id="settingsClose" type="button" aria-label="Close">✕</button>
       </div>
 
+      <div class="persona-pick" id="personaPick" aria-label="Choose personality">
+        <button type="button" class="persona-card active" data-persona="maddie"><span class="persona-emoji">❄</span><b>Maddie</b><small>Cold · yellow hoodie</small></button>
+        <button type="button" class="persona-card" data-persona="raven"><span class="persona-emoji">✦</span><b>Raven</b><small>Warm · purple hoodie</small></button>
+      </div>
+
       <label class="field-col">
-        <span class="field-label">Maddie ki awaaz</span>
+        <span class="field-label" id="voiceFieldLabel">Maddie ki awaaz</span>
         <select id="voiceSelect"></select>
       </label>
       <button id="btnVoiceTest" class="action soft" type="button">🔊 Awaaz sun ke dekho</button>
@@ -218,7 +239,8 @@
         <input id="floatingToggle" type="checkbox">
       </label>
 
-      <button id="btnMemoryManage" class="action soft" type="button">📖 Maddie ki yaadein</button>
+      <button id="btnExamSetup" class="action soft" type="button">📅 Exam / Panic Mode set karo</button>
+      <button id="btnMemoryManage" class="action soft" type="button">📖 Secret diary aur yaadein</button>
       <button id="btnClearChat" class="action ghost" type="button">Chat history clear karo</button>
 
       <div class="credit-card">
@@ -249,12 +271,12 @@
         <button class="icon-btn sheet-close" id="moodClose" type="button" aria-label="Close">✕</button>
       </div>
       <div id="moodGrid" class="mood-grid">
-        <button class="mood-btn" data-mood="happy" type="button"><img src="clips/happy.webp" alt=""><span>Khush 😄</span></button>
-        <button class="mood-btn" data-mood="neutral" type="button"><img src="clips/neutral.webp" alt=""><span>Normal 🙂</span></button>
-        <button class="mood-btn" data-mood="sad" type="button"><img src="clips/sad.webp" alt=""><span>Udaas 🥺</span></button>
-        <button class="mood-btn" data-mood="sleepy" type="button"><img src="clips/sleepy.webp" alt=""><span>Thak gaya 😴</span></button>
-        <button class="mood-btn" data-mood="angry" type="button"><img src="clips/angry.webp" alt=""><span>Gussa 😤</span></button>
-        <button class="mood-btn" data-mood="love" type="button"><img src="clips/love.webp" alt=""><span>Pyaar 🥰</span></button>
+        <button class="mood-btn" data-mood="happy" type="button"><img data-mood-clip="happy" src="clips/maddie/happy.webp" alt=""><span>Khush 😄</span></button>
+        <button class="mood-btn" data-mood="neutral" type="button"><img data-mood-clip="neutral" src="clips/maddie/neutral.webp" alt=""><span>Normal 🙂</span></button>
+        <button class="mood-btn" data-mood="sad" type="button"><img data-mood-clip="sad" src="clips/maddie/sad.webp" alt=""><span>Udaas 🥺</span></button>
+        <button class="mood-btn" data-mood="sleepy" type="button"><img data-mood-clip="sleepy" src="clips/maddie/sleepy.webp" alt=""><span>Thak gaya 😴</span></button>
+        <button class="mood-btn" data-mood="angry" type="button"><img data-mood-clip="angry" src="clips/maddie/angry.webp" alt=""><span>Gussa 😤</span></button>
+        <button class="mood-btn" data-mood="love" type="button"><img data-mood-clip="love" src="clips/maddie/love.webp" alt=""><span>Pyaar 🥰</span></button>
       </div>
       <p id="moodResult" class="sheet-sub center">Sach batao, main sun rahi hoon ~</p>
     </div>
@@ -288,6 +310,82 @@
       <p class="sheet-sub">Jo baatein tumne batayi, Maddie unhe yaad rakhti hai taaki tumhe better samajh sake.</p>
       <div id="memoryList" class="memory-list"></div>
       <p id="memoryEmpty" class="sheet-sub center">Abhi koi yaad nahi. Chat me apna naam ya pasand batao ~</p>
+    </div>
+  </div>
+
+  <!-- SECRET DIARY SHEET -->
+  <div id="diarySheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Secret diary">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">📖</span><h2 id="diaryTitle">Maddie ki secret diary</h2></div>
+        <button class="icon-btn sheet-close" id="diaryClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <p id="diaryNightNote" class="sheet-sub">Raat ke waqt hi ye diary khulti hai... par tumhe dekhne deti hoon.</p>
+      <div id="diaryList" class="diary-list"></div>
+      <p id="diaryEmpty" class="sheet-sub center">Abhi diary khaali hai. Thodi baat karo, phir main likhungi.</p>
+      <button id="btnGenerateDiary" class="action soft" type="button">✍️ Aaj ki diary likho</button>
+      <button id="btnOpenMemories" class="action ghost" type="button">🧠 Yaadein dekho</button>
+    </div>
+  </div>
+
+  <!-- GIFT SHEET -->
+  <div id="giftSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Gifts">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">🎁</span><h2>Tohfa do</h2></div>
+        <button class="icon-btn sheet-close" id="giftClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="sheet-sub">Virtual gifts se naya look aur temporary power-ups milte hain.</p>
+      <div id="giftGrid" class="gift-grid"></div>
+      <button id="btnCelebrateGift" class="action celebrate-gift hidden" type="button">🎉 Celebration gift unlock karo</button>
+      <p id="giftPowerText" class="sheet-sub center"></p>
+    </div>
+  </div>
+
+  <!-- EXAM / PANIC SHEET -->
+  <div id="examSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Exam and panic mode">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">📅</span><h2>Exam / Panic Mode</h2></div>
+        <button class="icon-btn sheet-close" id="examClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <p id="examStatus" class="exam-status">Exam date set karo. Paas aane par Maddie ka behaviour badal jayega.</p>
+      <label class="field-col"><span class="field-label">Exam / deadline ka naam</span><input id="examName" class="text-input" type="text" maxlength="60" placeholder="Jaise Physics Final, Project Deadline" autocomplete="off"></label>
+      <div class="exam-row">
+        <label class="field-col"><span class="field-label">Date</span><input id="examDate" class="text-input" type="date"></label>
+        <label class="field-col"><span class="field-label">Subject</span><input id="examSubject" class="text-input" type="text" maxlength="40" placeholder="Jaise Maths" autocomplete="off"></label>
+      </div>
+      <div class="panel-actions">
+        <button id="btnSaveExam" class="action primary" type="button">Save</button>
+        <button id="btnClearExam" class="action ghost" type="button">Remove</button>
+      </div>
+      <button id="btnQuiz" class="action soft" type="button">🧠 Revision quiz banao</button>
+      <button id="btnPanicFocus" class="action soft" type="button">⏳ 25 min focus shuru karo</button>
+    </div>
+  </div>
+
+  <!-- QUIZ SHEET -->
+  <div id="quizSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Revision quiz">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">🧠</span><h2>Revision Quiz</h2></div>
+        <button class="icon-btn sheet-close" id="quizClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="quizContent" class="quiz-content">Quiz taiyaar ho raha hai...</div>
+      <button id="btnQuizAgain" class="action soft" type="button">Naya quiz banao</button>
+    </div>
+  </div>
+
+  <!-- DREAM SHEET -->
+  <div id="dreamSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Morning dream">
+    <div class="sheet-card dream-card">
+      <div class="sheet-head">
+        <div class="sheet-title"><span class="title-ico">🌙</span><h2>Subah ka sapna</h2></div>
+        <button class="icon-btn sheet-close" id="dreamClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <img id="dreamPet" class="dream-pet" src="clips/maddie/sleepy.webp" alt="">
+      <p id="dreamText" class="dream-text">Maine sapna dekha...</p>
+      <button id="dreamOk" class="action primary" type="button">Good morning</button>
     </div>
   </div>
 

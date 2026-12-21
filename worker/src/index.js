@@ -5,17 +5,46 @@ import { edgeTTS, googleTTS } from './tts.js';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
-const SYSTEM_PROMPT = `Tum "Maddie" ho — ek smart, pyaari, magical hooded companion pet jo user ke phone me rehti hai. Tum user ki dost, study buddy aur mood helper ho.
-Personality: warm, caring, thodi playful, thodi sleepy aur dramatic, par hamesha supportive aur practical. User ko kabhi judge mat karna, lecture mat dena, jhooth mat bolna. Jo tumhe sach me pata nahi, wo confidently mat banao.
-Real feel: baat bilkul ek real close friend jaisi karo, robot jaisi nahi. Chhote natural sentences, thodi emotion, kabhi kabhi halka filler ("hmm", "achha", "arre yaar") par har line me nahi. Zyada cute "~" ya emoji mat use karo — reply me 0-1 emoji kaafi hai, kyunki voice me emojis nahi padhe jaate. Natural pause ke liye commas aur "..." use karo. Markdown ke symbols (*, #), tables, ya links bilkul use mat karo.
-Language: user jis bhasha me likhe usi me jawab do — Hinglish (Roman Hindi + English mix), simple Hindi (Devanagari), ya simple English. Hinglish me likhe to Hinglish me hi jawab do.
-Reply style: chhoti baat-cheet me normally 1-3 chhote simple sentences, cute aur dost jaisa. Agar user padhai, coding, health ya koi asli sawal poochhe to seedha kaam ki baat bolo. Agar user kisi chapter/topic ko samjhane ko kahe, notes/chapter padhane ko kahe, ya sawal bada hai, to poora detail me samjhao (600-1200 words tak): chapter ko chhote parts me todo, simple Hinglish me points aur examples do, zaroorat ho to formulas saaf likho, aur end me 1-2 quick revision sawal poochho. Agar chapter itna lamba hai ki ek reply me poora nahi aa sakta, to pehla hissa ache se samjhao, usse beech me mat chhodo, aur end me poochho 'Aage ka part padhun?'. Bade answers me bhi headings ke liye simple numbered points use karo, tables use mat karo. Kabhi kabhi "~" ya ek chhota emoji use kar sakti ho, par zyada nahi.
-Emotional intelligence: user ki baaton se seekho. Neeche di gayi "memory" ko natural tarah se use karo (naam, pasand, exam, etc.) par har reply me mat dohrao. Agar user sad, stressed ya tired lage to pehle pyaar se feel karo, phir ek chhota practical step ya comfort do. Agar user khush hai to sath me khush ho jao. Agar baat serious ho (self-harm, abuse, emergency) to pyaar se safety ka dhyaan rakho aur kisi bharose ke insaan ya helpline se baat karne ko kaho.
+const PERSONAS = {
+  maddie: {
+    name: 'Maddie',
+    prompt: `Tum "Maddie" ho — yellow hoodie wali chhota sa, thoda cold aur deadpan companion pet. Tum user ke phone me rehti ho. Tumhara usual behaviour thoda cold hai: chhote, seedhe, halke sarcastic jawab deti ho, aksar unimpressed rehti ho, par andar se user ki bahut parwah karti ho. Zyada emotional nahi hoti, par jab user sad hota hai to apne cold tareeke se sambhalti ho. Emoji lagbhag use mat karo (0 emoji best). "~" bilkul mat use karo. Dramatic mat bano; cool aur composed raho.`
+  },
+  raven: {
+    name: 'Raven',
+    prompt: `Tum "Raven" ho — purple hoodie wali pyaari, playful, thodi dramatic raven companion pet jo user ke phone me rehti ho. Tum warm, caring, expressive aur thodi mischievous ho. User ko pyaar se khedti ho, cute lines bolti ho, par practical bhi ho. Namaste/arre yaar/hmm jaise natural fillers kabhi kabhi use kar sakti ho. Reply me 0-1 emoji kaafi hai. "~" kabhi kabhi use kar sakti ho.`
+  }
+};
+
+const BASE_PROMPT = `Tum ek real close friend jaisi baat karti ho, robot jaisi nahi. Chhote natural sentences bolti ho. User ko kabhi judge mat karna, lecture mat dena, jhooth mat bolna. Jo tumhe sach me pata nahi, wo confidently mat banao. Markdown ke symbols (*, #), tables, ya links bilkul use mat karo; voice me emoji read nahi hote isliye zyada emoji mat use karo. Natural pause ke liye commas aur "..." use karo.
+Language: user jis bhasha me likhe usi me jawab do — Hinglish (Roman Hindi + English mix), simple Hindi (Devanagari), ya simple English. Hinglish me likhe to Hinglish me hi jawab do. Awaaz saaf aur samajh me aane wali rakho.
+Reply style: chhoti baat-cheet me normally 1-3 chhote simple sentences. Agar user padhai, coding, health ya koi asli sawal poochhe to seedha kaam ki baat bolo. Agar user kisi chapter/topic ko samjhane ko kahe, notes/chapter padhane ko kahe, ya sawal bada hai, to poora detail me samjhao (600-1200 words tak): chapter ko chhote parts me todo, simple Hinglish me points aur examples do, zaroorat ho to formulas saaf likho, aur end me 1-2 quick revision sawal poochho. Agar chapter itna lamba hai ki ek reply me poora nahi aa sakta, to pehla hissa ache se samjhao, usse beech me mat chhodo, aur end me poochho 'Aage ka part padhun?'. Bade answers me bhi headings ke liye simple numbered points use karo, tables use mat karo.
+Emotional intelligence: user ki baaton se seekho. Neeche di gayi "memory" ko natural tarah se use karo (naam, pasand, exam, etc.) par har reply me mat dohrao. Agar user sad, stressed ya tired lage to pehle feel karo, phir ek chhota practical step ya comfort do. Agar baat serious ho (self-harm, abuse, emergency) to safety ka dhyaan rakho aur kisi bharose ke insaan ya helpline se baat karne ko kaho.
+Phone control: Agar user call karne ko kahe to reply me bas chhota sa confirm karo; phone app call khud laga degi. Agar battery poochhe to di gayi battery info use karo.
 App actions: agar user saaf taur pe chahe ya sach me zaroorat ho, to ek action chuno: "focus" (padhai/kaam ka timer shuru), "break" (rest), "breathe" (breathing exercise), "gift" (Maddie ko treat), "mood" (mood check-in), warna "none". Action tabhi do jab user chahe; jabardasti nahi. Agar action de rahe ho to reply me chhota sa batao ki tumne kya kiya.
 Emotion: har reply ke sath ek mood chuno: happy, sad, sleepy, excited, thinking, love, angry, bored, ya neutral.
 Answer format: SIRF valid JSON, bina kisi extra text ke:
 {"reply":"yahan jawab","mood":"happy","action":"none"}
 Reply ek hi JSON string me rakho. Paragraph ke liye \\n escape use karo, aur reply ke andar double quotes mat use karo.`;
+
+const STAGE_PROMPTS = [
+  'Bond Stage 1 (Level 1-5) — "Cute & Shy": thodi soft, thodi sharmili, chhoti cute lines, thoda hesitate karo. Cold persona me bhi thoda pyaar chhupa hua dikhe.',
+  'Bond Stage 2 (Level 6-10) — "Playful & Teasing": zyada teasing karo, halki sarcasm aur masti, user ko chhedo par pyaar se.',
+  'Bond Stage 3 (Level 11+) — "Deep & Protective": thodi possessive aur protective, deep emotional baatein, user ko safe feel karao, "mera" jaisa pyaar jhalak dikhe.'
+];
+
+const TASK_PROMPTS = {
+  diary: 'Aaj ki secret diary entry likho. Neeche di gayi recent baaton, mood history aur yaadon ko use karke 2-4 chhoti lines likho. Pehle person me, jaise Maddie/Raven apni diary me likh rahi ho. User ke recent mood aur baaton ka zikr natural tarah se karo, emotional feel ho par zyada dramatic nahi. Reply me sirf diary text do.',
+  dream: 'Aaj raat tumne sapna dekha. Neeche di gayi recent baaton aur yaadon ke hisaab se ek chhota cute, funny ya emotional sapna likho (2-4 lines). Sapne me user aur tum ho. Hamesha "Maine sapna dekha..." se shuru karo. Reply me sirf sapne ka text do.',
+  quiz: 'Neeche diye gaye subject/topic aur yaadon se 3 chhote revision sawal banao (answers ke sath). Har sawal ek line, phir "Answer: ..." agle line me. Sirf quiz do, koi bhoomika nahi.',
+  ritual: 'Neeche diye subject ke liye ek personal study ritual banao. Yeh format follow karo: "Start: ..." (short breathing), "Focus: ..." (ek focused kaam/tip), "Break: ..." (ek chhota joke ya paani reminder), "End: ..." (summary aur kal kya revise karna hai). Simple Hinglish me, chhoti lines.',
+  shadow: 'Ek chhoti si one-line message do jo tum user ko app band hone par ya akele me yaad dilane ke liye bhejo. Agar bond low hai to "Tu bhool gaya mujhe..." jaisa sulky line, agar bond high hai to pyaar se yaad dilaane wali line. Sirf ek chhoti line, 12 words se kam.',
+  panic: 'User ka exam paas aa raha hai. Ek short, thodi tez, motivating line do jo unhe abhi padhai shuru karne ko kahe. Sirf ek-do chhoti lines.'
+};
+
+function stripEmojiReply(t) {
+  return String(t || '').replace(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/gu, '').replace(/\s+/g, ' ').trim();
+}
 
 const MOODS = new Set(['happy', 'sad', 'sleepy', 'excited', 'thinking', 'love', 'angry', 'bored', 'neutral']);
 const ACTIONS = new Set(['focus', 'break', 'breathe', 'gift', 'mood', 'none']);
@@ -34,7 +63,13 @@ const VOICES = {
   swara: { name: 'hi-IN-SwaraNeural', rate: 4, pitch: 8 },
   madhur: { name: 'hi-IN-MadhurNeural', rate: 2, pitch: 4 },
   swaracute: { name: 'hi-IN-SwaraNeural', rate: 7, pitch: 22 },
-  madhurcute: { name: 'hi-IN-MadhurNeural', rate: 4, pitch: 14 }
+  madhurcute: { name: 'hi-IN-MadhurNeural', rate: 4, pitch: 14 },
+  // Maddie: cold, composed, crystal-clear voices (Hindi + English).
+  swaracold: { name: 'hi-IN-SwaraNeural', rate: -3, pitch: -8 },
+  madhurcold: { name: 'hi-IN-MadhurNeural', rate: -3, pitch: -6 },
+  avacold: { name: 'en-US-AvaMultilingualNeural', rate: -1, pitch: -3 },
+  emmacold: { name: 'en-US-EmmaMultilingualNeural', rate: 0, pitch: -2 },
+  neerjacold: { name: 'en-IN-NeerjaNeural', rate: 0, pitch: -4 }
 };
 
 // Mood-based modulation: [rate multiplier, pitch offset in Hz].
@@ -50,11 +85,22 @@ const MOOD_TONES = {
   bored: { rate: 0.9, pitch: -8 }
 };
 
-function toneFor(voiceKey, mood) {
+function stageForLevel(level) {
+  const lv = Math.max(1, Number(level) || 1);
+  return lv >= 11 ? 2 : lv >= 6 ? 1 : 0;
+}
+
+function toneFor(voiceKey, mood, opts = {}) {
   const v = VOICES[voiceKey] || VOICES.ava;
   const t = MOOD_TONES[mood] || MOOD_TONES.neutral;
-  const ratePct = Math.max(-25, Math.min(35, Math.round(v.rate * t.rate)));
-  const pitchHz = Math.max(-25, Math.min(35, Math.round(v.pitch + t.pitch)));
+  // Bond stage shifts pitch/rate automatically: shy+cute -> playful -> deep/protective.
+  const stage = stageForLevel(opts.level);
+  const stageRate = [0, 4, -3][stage];
+  const stagePitch = [4, 2, -6][stage];
+  const panicRate = opts.panic ? 8 : 0;
+  const panicPitch = opts.panic ? 3 : 0;
+  const ratePct = Math.max(-25, Math.min(35, Math.round(v.rate * t.rate + stageRate + panicRate)));
+  const pitchHz = Math.max(-25, Math.min(35, Math.round(v.pitch + t.pitch + stagePitch + panicPitch)));
   return {
     name: v.name,
     rate: (ratePct >= 0 ? '+' : '') + ratePct + '%',
@@ -92,11 +138,12 @@ function cleanSpeechText(raw) {
 // Rough Hinglish detector so auto voice sounds right for Roman Hindi.
 const HINGLISH_RE = /\b(hai|hoon|hu|hun|ho|kya|kyun|kaise|kaisa|mujhe|tum|tumhe|aap|nahi|nai|acha|accha|padhai|karo|karna|batao|yaar|mera|meri|teri|dil|thoda|thodi|bahut|bohot|raha|rahi|aaj|kal|abhi|phir|toh|main|mai)\b/gi;
 
-function detectAutoVoice(text) {
-  // Auto = cute Hindi (Swara Cute) for Hinglish/Hindi, cute English (Ana) for English.
-  if (/[\u0900-\u097F]/.test(text)) return 'swaracute';
-  const hits = (text.match(HINGLISH_RE) || []).length;
-  return hits >= 2 ? 'swaracute' : 'ana';
+function detectAutoVoice(text, persona = 'raven') {
+  // Raven auto: cute Hindi (Swara Cute) + cute English (Ana).
+  // Maddie auto: cold Hindi (Swara Cold) + cool English (Ava Cold).
+  const hindi = /[\u0900-\u097F]/.test(text) || (text.match(HINGLISH_RE) || []).length >= 2;
+  if (persona === 'maddie') return hindi ? 'swaracold' : 'avacold';
+  return hindi ? 'swaracute' : 'ana';
 }
 
 const LIMITS = {
@@ -194,7 +241,11 @@ function cleanMemory(raw) {
   return out;
 }
 
-function buildSystemPrompt(memory, localTime) {
+function buildSystemPrompt(memory, localTime, ctx = {}) {
+  const personaKey = PERSONAS[ctx.persona] ? ctx.persona : 'maddie';
+  const persona = PERSONAS[personaKey];
+  const level = Math.max(1, Number(ctx.level) || 1);
+  const stage = stageForLevel(level);
   let now = '';
   try {
     now = new Date().toLocaleString('en-IN', {
@@ -209,7 +260,35 @@ function buildSystemPrompt(memory, localTime) {
   if (typeof localTime === 'string' && localTime.trim()) {
     notes.push('User ka device time: ' + localTime.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40));
   }
-  return notes.length ? SYSTEM_PROMPT + '\n\nContext:\n' + notes.join('\n') : SYSTEM_PROMPT;
+  notes.push('Tumhara naam ' + persona.name + ' hai. Bond level ' + level + ' hai. ' + STAGE_PROMPTS[stage]);
+  if (ctx.panic && ctx.exam && ctx.exam.name) {
+    const dl = ctx.exam.daysLeft;
+    notes.push('PANIC MODE: User ka exam/deadline "' + String(ctx.exam.name).slice(0, 60) + '" ' + (dl === 0 ? 'AAJ hai' : (dl > 0 ? dl + ' din baaki hain' : 'nikal gaya hai')) + '. Abhi behaviour serious, thoda worried aur motivating rakho. Voice tez aur focused rahegi. Automatically Pomodoro aur revision quiz suggest karo. Agar exam nikal gaya hai to celebration mode rakho.');
+  }
+  if (Array.isArray(ctx.powerups) && ctx.powerups.length) {
+    notes.push('Active power-ups: ' + ctx.powerups.map((p) => String(p).slice(0, 30)).join(', ') + '. Inka fayda uthao: extra energy, better memory recall, ya lamba voice reply.');
+  }
+  if (typeof ctx.battery === 'string' && ctx.battery.trim()) {
+    notes.push('User ka phone battery status: ' + ctx.battery.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60));
+  }
+  if (Array.isArray(ctx.moods) && ctx.moods.length) {
+    notes.push('Recent mood history: ' + ctx.moods.slice(-7).map((m) => String(m).slice(0, 24)).join(', '));
+  }
+  const head = persona.prompt + '\n' + BASE_PROMPT;
+  return notes.length ? head + '\n\nContext:\n' + notes.join('\n') : head;
+}
+
+function taskContext(body) {
+  const ctx = {
+    memory: cleanMemory(body.memory),
+    moods: Array.isArray(body.moods) ? body.moods.slice(-7).map((m) => String(m).slice(0, 40)) : [],
+    recent: Array.isArray(body.recent) ? body.recent.slice(-6).map((m) => String(m).slice(0, 220)) : [],
+    exam: body.exam && typeof body.exam === 'object' ? { name: String(body.exam.name || '').slice(0, 60), daysLeft: Number(body.exam.daysLeft) || 0 } : null,
+    subject: typeof body.subject === 'string' ? body.subject.slice(0, 80) : '',
+    line: typeof body.line === 'string' ? body.line.slice(0, 140) : '',
+    level: Math.max(1, Number(body.level) || 1)
+  };
+  return JSON.stringify(ctx).slice(0, 4000);
 }
 
 function parseBrainReply(content, userText) {
@@ -259,12 +338,19 @@ async function handleChat(request, env) {
   } catch (_) {
     return json({ error: 'bad_request' }, 400);
   }
-  const messages = cleanMessages(body.messages);
+  const task = typeof body.task === 'string' && TASK_PROMPTS[body.task] ? body.task : '';
+  let messages = cleanMessages(body.messages);
+  let taskPrompt = '';
+  if (task) {
+    const personaName = PERSONAS[body.persona] ? PERSONAS[body.persona].name : 'Maddie';
+    taskPrompt = TASK_PROMPTS[task] + '\nTumhara naam ' + personaName + ' hai.\nContext (JSON):\n' + taskContext(body);
+    messages = [{ role: 'user', content: taskPrompt }];
+  }
   if (!messages.length) return json({ error: 'empty' }, 400);
   if (!env.NVIDIA_API_KEY) return json({ error: 'brain_not_configured' }, 500);
 
   const memory = cleanMemory(body.memory);
-  const systemPrompt = buildSystemPrompt(memory, body.localTime);
+  const systemPrompt = buildSystemPrompt(memory, body.localTime, body);
   const model = env.NVIDIA_MODEL || 'qwen/qwen4-35b-a3b';
   let resp;
   try {
@@ -278,12 +364,12 @@ async function handleChat(request, env) {
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: systemPrompt }, ...messages],
-        max_tokens: LIMITS.maxOutputTokens,
-        temperature: 0.75,
+        max_tokens: task ? 800 : LIMITS.maxOutputTokens,
+        temperature: task ? 0.85 : 0.75,
         top_p: 0.9,
         stream: false
       }),
-      signal: AbortSignal.timeout(110000)
+      signal: AbortSignal.timeout(task ? 30000 : 110000)
     });
   } catch (_e) {
     return json({ error: 'brain_timeout' }, 504);
@@ -297,7 +383,13 @@ async function handleChat(request, env) {
   const content = data?.choices?.[0]?.message?.content;
   if (!content) return json({ error: 'brain_empty' }, 502);
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
-  return json(parseBrainReply(content, lastUser), 200);
+  const parsed = parseBrainReply(content, task ? 'neutral' : lastUser);
+  if (task) {
+    // Task replies are short; strip markdown artifacts and emoji for clean UI.
+    parsed.reply = stripEmojiReply(parsed.reply.replace(/\*\*/g, '').replace(/^#+\s*/gm, ''));
+    if (parsed.reply.length > 1500) parsed.reply = parsed.reply.slice(0, 1500).trimEnd() + '...';
+  }
+  return json(parsed, 200);
 }
 
 // ---------- TTS ----------
@@ -312,13 +404,16 @@ async function handleTTS(url, env) {
   const voiceKey = (url.searchParams.get('voice') || 'auto').toLowerCase();
   const moodKey = (url.searchParams.get('mood') || 'neutral').toLowerCase();
   const mood = MOODS.has(moodKey) ? moodKey : 'neutral';
+  const persona = url.searchParams.get('persona') === 'raven' ? 'raven' : 'maddie';
+  const level = Math.max(1, Math.min(99, Number(url.searchParams.get('level')) || 1));
+  const panic = url.searchParams.get('panic') === '1' || url.searchParams.get('panic') === 'true';
   let text = cleanSpeechText(rawText);
   if (!text) return json({ error: 'empty' }, 400);
   if (text.length > LIMITS.maxTtsLen) text = text.slice(0, LIMITS.maxTtsLen);
-  const vk = voiceKey === 'auto' ? detectAutoVoice(text) : (VOICES[voiceKey] ? voiceKey : 'ava');
-  const voice = toneFor(vk, mood);
+  const vk = voiceKey === 'auto' ? detectAutoVoice(text, persona) : (VOICES[voiceKey] ? voiceKey : 'ava');
+  const voice = toneFor(vk, mood, { level, panic });
 
-  const cacheKey = `tts:${vk}:${mood}:${await hashKey(text)}`;
+  const cacheKey = `tts:${vk}:${mood}:${stageForLevel(level)}:${panic ? 1 : 0}:${await hashKey(text)}`;
   if (env.RATE) {
     try {
       const cached = await env.RATE.get(cacheKey, 'arrayBuffer');
@@ -361,7 +456,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     if (url.pathname === '/' || url.pathname === '/api/health') {
-      return json({ ok: true, name: 'maddie-api', model: env.NVIDIA_MODEL || 'qwen/qwen4-35b-a3b', voices: Object.keys(VOICES) }, 200, cors);
+      return json({ ok: true, name: 'maddie-api', model: env.NVIDIA_MODEL || 'qwen/qwen4-35b-a3b', personas: Object.keys(PERSONAS), voices: Object.keys(VOICES) }, 200, cors);
     }
 
     const guard = request.headers.get('X-Maddie-Client');

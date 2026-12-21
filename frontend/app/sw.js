@@ -1,11 +1,15 @@
 // Maddie service worker: network-first for app code, cache-first for clips and images.
-const CACHE = 'maddie-app-v3';
-const CLIPS = [
+const CACHE = 'maddie-app-v5';
+const NAMES = [
   'neutral', 'happy', 'surprised', 'confused', 'angry',
   'crying', 'shy', 'love', 'sleepy', 'yawn',
   'sparkle', 'smug', 'shocked', 'annoyed', 'thinking',
   'excited', 'sad', 'playful', 'starstruck', 'content'
-].map((n) => './clips/' + n + '.webp');
+];
+const CLIPS = [
+  ...NAMES.map((n) => './clips/maddie/' + n + '.webp'),
+  ...NAMES.map((n) => './clips/raven/' + n + '.webp')
+];
 
 const SHELL = [
   './',
