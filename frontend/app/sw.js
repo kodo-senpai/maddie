@@ -1,5 +1,5 @@
 // Maddie service worker: network-first for app code, cache-first for clips and images.
-const CACHE = 'maddie-app-v5';
+const CACHE = 'maddie-app-v6';
 const NAMES = [
   'neutral', 'happy', 'surprised', 'confused', 'angry',
   'crying', 'shy', 'love', 'sleepy', 'yawn',
@@ -15,12 +15,17 @@ const SHELL = [
   './',
   './index.html',
   './style.css',
+  './lobby3d.css',
   './app.js',
   './config.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  './img/lobby/lobby-bg-day.webp',
+  './img/lobby/lobby-bg-night.webp',
+  './img/lobby/char-kai.webp',
+  './img/lobby/char-luna.webp',
   ...CLIPS
 ];
 

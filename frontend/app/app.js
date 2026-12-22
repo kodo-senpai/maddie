@@ -217,6 +217,7 @@ function setPetClip(name) {
   const img = $('petClip');
   const want = clipUrl(name);
   if (!img.src.endsWith('/' + want)) img.src = want;
+  if (stage) stage.dataset.clip = name;
 }
 
 function panicMoodClip(mood, avoid) {
@@ -473,9 +474,9 @@ function tiltFromPoint(ev) {
   const rect = stage.getBoundingClientRect();
   const nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
   const ny = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height) * 2 - 1));
-  $('petTilt').style.transform = `translate3d(${(nx * -10).toFixed(1)}px, ${(ny * -6).toFixed(1)}px, 0) rotate(${(nx * 5).toFixed(2)}deg) scale(${(1 - ny * 0.025).toFixed(3)})`;
+  $('petTilt').style.transform = `translate3d(${(nx * -12).toFixed(1)}px, ${(ny * -7).toFixed(1)}px, 0) rotateX(${(ny * -7).toFixed(2)}deg) rotateY(${(nx * 10).toFixed(2)}deg) rotate(${(nx * 4.5).toFixed(2)}deg) scale(${(1 - ny * 0.03).toFixed(3)})`;
 }
-function resetTilt() { $('petTilt').style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)'; }
+function resetTilt() { $('petTilt').style.transform = 'translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotate(0deg) scale(1)'; }
 
 function clearHold() {
   clearTimeout(holdTimer);
@@ -737,7 +738,10 @@ function updateGameUI() {
   $('bondNum').textContent = game.bond.toLocaleString('en-IN');
   const chipName = $('personaChipName');
   if (chipName) {
-    $('personaChipIcon').textContent = currentPersona().icon;
+    const iconEl = $('personaChipIcon');
+    if (iconEl) iconEl.textContent = currentPersona().icon;
+    const face = $('personaChipFace');
+    if (face) face.src = clipUrl('neutral');
     chipName.textContent = personaName();
     $('personaChipStage').textContent = 'Lv ' + level;
   }
@@ -2762,6 +2766,123 @@ function restorePomo() {
   }
 }
 
+// ---------- 3D lobby: particles, parallax, squad characters, intro ----------
+const KAI_LINES = ['Yo. Focus mode on? Main hoon na.', 'Aaj ka target clear hai? Chalo shuru karein.', 'Cool rehna. Ek step at a time.'];
+const LUNA_LINES = ['Hii! Aaj padhai ka mood hai? Main sath hoon!', 'Tum kar loge, mujhe pura vishwas hai!', 'Thoda paani peeke start karo na ~'];
+let lobbyFxStarted = false;
+function initLobby3D() {
+  const intro = $('lobbyIntro');
+  const reveal = () => {
+    document.body.classList.add('lobby-ready');
+    if (intro) intro.classList.add('done');
+    setTimeout(() => { if (intro && intro.parentNode) intro.parentNode.removeChild(intro); }, 900);
+  };
+  if (intro) {
+    intro.addEventListener('pointerdown', reveal, { once: true });
+    setTimeout(reveal, 1150);
+  } else {
+    document.body.classList.add('lobby-ready');
+  }
+
+  // Lobby squad interactions (do not trigger pet tap).
+  const kai = $('charKai');
+  const luna = $('charLuna');
+  const wireChar = (btn, lines) => {
+    if (!btn) return;
+    let idx = 0;
+    ['pointerdown', 'pointerup', 'click'].forEach((ev) => btn.addEventListener(ev, (e) => e.stopPropagation()));
+    btn.addEventListener('click', () => {
+      btn.classList.remove('talking');
+      void btn.offsetWidth;
+      btn.classList.add('talking');
+      setTimeout(() => btn.classList.remove('talking'), 1900);
+      const line = lines[idx++ % lines.length];
+      bubble(line, 3600);
+      chime('break');
+      spawnSticker('sparkle');
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
+    });
+  };
+  wireChar(kai, KAI_LINES);
+  wireChar(luna, LUNA_LINES);
+
+  // Pointer parallax for background / stage layers.
+  window.addEventListener('pointermove', (ev) => {
+    if (ev.pointerType === 'touch') return;
+    const nx = (ev.clientX / window.innerWidth) * 2 - 1;
+    const ny = (ev.clientY / window.innerHeight) * 2 - 1;
+    document.documentElement.style.setProperty('--par-x', nx.toFixed(3));
+    document.documentElement.style.setProperty('--par-y', ny.toFixed(3));
+  }, { passive: true });
+
+  // 3D glare tilt on quick-deck cards.
+  document.querySelectorAll('.q-card').forEach((card) => {
+    card.addEventListener('pointermove', (ev) => {
+      const r = card.getBoundingClientRect();
+      const x = ((ev.clientX - r.left) / r.width) * 100;
+      const y = ((ev.clientY - r.top) / r.height) * 100;
+      card.style.setProperty('--gx', x.toFixed(1) + '%');
+      card.style.setProperty('--gy', y.toFixed(1) + '%');
+    }, { passive: true });
+    card.addEventListener('pointerleave', () => { card.style.setProperty('--gx', '50%'); card.style.setProperty('--gy', '20%'); });
+  });
+
+  // Floating petals + holo sparkles canvas.
+  const canvas = $('fxCanvas');
+  if (!canvas || lobbyFxStarted) return;
+  lobbyFxStarted = true;
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+  const resize = () => {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  resize();
+  window.addEventListener('resize', resize);
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const petals = Array.from({ length: reduce ? 8 : 26 }, () => ({
+    x: Math.random() * W, y: Math.random() * H,
+    s: 4 + Math.random() * 7, vy: 0.25 + Math.random() * 0.65,
+    vx: -0.35 + Math.random() * 0.7, r: Math.random() * Math.PI * 2,
+    vr: -0.018 + Math.random() * 0.036, a: 0.3 + Math.random() * 0.55,
+    hue: Math.random() < 0.45 ? '255,182,208' : '255,225,168', star: Math.random() < 0.25
+  }));
+  let last = 0;
+  const tick = (t) => {
+    if (!document.hidden && t - last > 28) {
+      last = t;
+      const night = document.body.classList.contains('night');
+      ctx.clearRect(0, 0, W, H);
+      for (const p of petals) {
+        p.y += p.vy * (night ? 0.75 : 1); p.x += p.vx; p.r += p.vr;
+        if (p.y > H + 20) { p.y = -20; p.x = Math.random() * W; }
+        if (p.x < -20) p.x = W + 20; else if (p.x > W + 20) p.x = -20;
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.globalAlpha = p.a * (night ? 0.75 : 1);
+        if (p.star) {
+          ctx.fillStyle = 'rgba(190,245,255,0.95)';
+          ctx.shadowColor = 'rgba(130,230,255,0.9)'; ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.moveTo(0, -p.s); ctx.lineTo(p.s * 0.28, -p.s * 0.28); ctx.lineTo(p.s, 0);
+          ctx.lineTo(p.s * 0.28, p.s * 0.28); ctx.lineTo(0, p.s); ctx.lineTo(-p.s * 0.28, p.s * 0.28);
+          ctx.lineTo(-p.s, 0); ctx.lineTo(-p.s * 0.28, -p.s * 0.28); ctx.closePath(); ctx.fill();
+        } else {
+          ctx.fillStyle = `rgba(${p.hue},0.9)`;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.s, p.s * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 function init() {
   renderVoiceSelect();
   renderChat();
@@ -2826,6 +2947,7 @@ function init() {
     }
   });
 
+  initLobby3D();
   setupSW();
   checkApkUpdate();
 }

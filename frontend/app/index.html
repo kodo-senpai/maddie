@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#ffe7d1">
-  <meta name="description" content="Maddie — ek smart, pyaari companion pet jo tumhari baat sunti hai, padhai me help karti hai aur kabhi akela nahi chhodti.">
+  <meta name="theme-color" content="#17143f">
+  <meta name="description" content="Maddie & Raven — premium 3D anime study lobby companion app. Baat karo, padhai karo, missions, gifts aur apna squad.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,11 +14,42 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="lobby3d.css">
 </head>
 <body>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="3"/><path d="M21 10v4"/><path d="M8 10.5l-1.2 2.8h2l-1.2 2.7"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 5 13h5l-1 9 8-12h-5z"/></symbol>
+    <symbol id="i-gem" viewBox="0 0 24 24"><path d="M12 3 4.5 9 12 21 19.5 9z"/><path d="M4.5 9h15M9 9l3 12 3-12"/></symbol>
+    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M3 12h15a2.5 2.5 0 1 1-2.5 2.5"/><path d="M3 16h8"/></symbol>
+    <symbol id="i-mood" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01"/></symbol>
+    <symbol id="i-hum" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="7" rx="2"/><rect x="17" y="13" width="4" height="7" rx="2"/><path d="M12 8v2"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-1.5-3-5-3-5-1s3 1 5 1zm0 0c1.5-3 5-3 5-1s-3 1-5 1z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5c2.5-.8 5.2-.6 8 1 2.8-1.6 5.5-1.8 8-1V19c-2.5-.8-5.2-.6-8 1-2.8-1.6-5.5-1.8-8-1z"/><path d="M12 6.5V20"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 3h5M12 3v2.5M18 7l1.5-1.5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 2.5c.7 5.2 2.8 7.3 8 8-5.2.7-7.3 2.8-8 8-.7-5.2-2.8-7.3-8-8 5.2-.7 7.3-2.8 8-8z"/></symbol>
+  </svg>
+
   <div class="bg-scene" aria-hidden="true">
-    <i class="room-blob rb1"></i><i class="room-blob rb2"></i><i class="room-blob rb3"></i>
-    <span class="light-beam lb1"></span><span class="light-beam lb2"></span>
+    <div class="bg-photo"></div>
+    <div class="bg-sun"></div>
+    <div class="bg-clouds"><i></i><i></i><i></i></div>
+    <div class="bg-rays"></div>
+    <div class="bg-grid"></div>
+    <canvas id="fxCanvas" class="bg-fx"></canvas>
+    <div class="bg-vignette"></div>
+  </div>
+
+  <div id="lobbyIntro" class="lobby-intro" aria-hidden="true">
+    <div class="intro-rings"><i></i><i></i><i></i></div>
+    <div class="intro-mark">M<span>✦</span></div>
+    <b class="intro-brand">MADDIE <em>LOBBY</em></b>
+    <small>Study Squad · 3D Lobby</small>
+    <div class="intro-bar"><i></i></div>
   </div>
 
   <!-- HOME -->
@@ -30,21 +61,25 @@
       </button>
       <div class="hud-right">
         <button id="btnBattery" class="stat-pill battery" type="button" aria-label="Phone battery">
-          <i class="pill-ico battery-ico">🔋</i><b id="batteryText">--%</b>
+          <i class="pill-ico battery-ico"><svg class="ico"><use href="#i-battery"/></svg></i><b id="batteryText">--%</b>
         </button>
         <button id="btnEnergy" class="stat-pill energy" type="button" aria-label="Energy">
-          <i class="pill-ico">⚡</i>
+          <i class="pill-ico"><svg class="ico"><use href="#i-bolt"/></svg></i>
           <span class="pill-body"><b id="energyText">100/100</b><span class="mini-bar"><em id="energyBar"></em></span></span>
         </button>
         <button id="btnBond" class="stat-pill bond" type="button" aria-label="Bond">
-          <i class="pill-ico gem">✦</i><b id="bondNum">120</b>
+          <i class="pill-ico gem"><svg class="ico"><use href="#i-gem"/></svg></i><b id="bondNum">120</b>
         </button>
         <button id="btnUpdate" class="pill update-pill hidden" type="button">Update ✨</button>
       </div>
     </header>
 
     <div class="hud-sub">
-      <button id="personaChip" class="persona-chip" type="button" aria-label="Switch personality"><span id="personaChipIcon">❄</span><b id="personaChipName">Maddie</b><small id="personaChipStage">Lv 1</small></button>
+      <button id="personaChip" class="persona-chip" type="button" aria-label="Switch personality">
+        <span class="persona-chip-face"><img id="personaChipFace" src="clips/maddie/neutral.webp" alt="" draggable="false"><span id="personaChipIcon">❄</span></span>
+        <span class="persona-chip-copy"><b id="personaChipName">Maddie</b><small id="personaChipStage">Lv 1</small></span>
+        <i class="persona-swap">⇄</i>
+      </button>
       <button id="questBanner" class="quest-banner" type="button">
         <span class="quest-tag">DAILY</span>
         <span id="questText" class="quest-text">Maddie se 3 baar baat karo</span>
@@ -59,31 +94,28 @@
     </button>
 
     <div class="home-mid">
-      <div class="side-col left">
-        <button id="btnBreathe" class="side-btn" type="button" aria-label="Breathing exercise">
-          <i>🌬️</i><span>Breathe</span>
-        </button>
-        <button id="btnMood" class="side-btn" type="button" aria-label="Mood check-in">
-          <i>🫧</i><span>Mood</span>
-        </button>
-        <button id="btnAmbient" class="side-btn" type="button" aria-label="Ambient hum">
-          <i>🎧</i><span>Hum</span>
-        </button>
-      </div>
-      <div class="side-col right">
-        <button id="btnGift" class="side-btn" type="button" aria-label="Give a gift">
-          <i>🎁</i><span>Gift</span>
-        </button>
-        <button id="btnDiary" class="side-btn" type="button" aria-label="Secret diary">
-          <i>📖</i><span>Diary</span>
-        </button>
-        <button id="btnExam" class="side-btn" type="button" aria-label="Exam and panic mode">
-          <i>📅</i><span>Exam</span>
-        </button>
-      </div>
-
       <section id="stage" class="stage" aria-label="Maddie the pet">
+        <div class="stage-holo" aria-hidden="true">
+          <i class="holo-ring hr1"></i><i class="holo-ring hr2"></i><i class="holo-ring hr3"></i>
+          <span class="holo-beam"></span>
+          <span class="holo-shard hs1"></span><span class="holo-shard hs2"></span>
+          <span class="holo-shard hs3"></span><span class="holo-shard hs4"></span>
+        </div>
+
+        <button type="button" class="lobby-char char-left" id="charKai" aria-label="Kai — cool senior">
+          <span class="char-ring" aria-hidden="true"></span>
+          <img class="char-body" src="img/lobby/char-kai.webp" alt="Kai" draggable="false">
+          <span class="char-tag"><b>KAI</b><small>cool senior</small></span>
+        </button>
+        <button type="button" class="lobby-char char-right" id="charLuna" aria-label="Luna — bright topper">
+          <span class="char-ring" aria-hidden="true"></span>
+          <img class="char-body" src="img/lobby/char-luna.webp" alt="Luna" draggable="false">
+          <span class="char-tag"><b>LUNA</b><small>bright topper</small></span>
+        </button>
+
         <div id="petActor" class="pet-actor">
+          <div class="pet-aura" aria-hidden="true"></div>
+          <div class="pet-shadow" aria-hidden="true"></div>
           <div id="petTilt" class="pet-tilt">
             <img id="petClip" src="clips/maddie/neutral.webp" alt="Maddie" draggable="false">
           </div>
@@ -93,6 +125,15 @@
       </section>
     </div>
 
+    <div class="quick-deck" aria-label="Quick actions">
+      <button id="btnBreathe" class="side-btn q-card" type="button" aria-label="Breathing exercise"><span class="q-ico"><svg class="ico"><use href="#i-wind"/></svg></span><span>Breathe</span></button>
+      <button id="btnMood" class="side-btn q-card" type="button" aria-label="Mood check-in"><span class="q-ico"><svg class="ico"><use href="#i-mood"/></svg></span><span>Mood</span></button>
+      <button id="btnAmbient" class="side-btn q-card" type="button" aria-label="Ambient hum"><span class="q-ico"><svg class="ico"><use href="#i-hum"/></svg></span><span>Hum</span></button>
+      <button id="btnGift" class="side-btn q-card" type="button" aria-label="Give a gift"><span class="q-ico"><svg class="ico"><use href="#i-gift"/></svg></span><span>Gift</span></button>
+      <button id="btnDiary" class="side-btn q-card" type="button" aria-label="Secret diary"><span class="q-ico"><svg class="ico"><use href="#i-book"/></svg></span><span>Diary</span></button>
+      <button id="btnExam" class="side-btn q-card" type="button" aria-label="Exam and panic mode"><span class="q-ico"><svg class="ico"><use href="#i-calendar"/></svg></span><span>Exam</span></button>
+    </div>
+
     <div class="home-bottom">
       <div class="tap-row">
         <span class="tap-badge">TAP</span>
@@ -100,17 +141,18 @@
       </div>
 
       <button id="btnChat" class="cta-main" type="button">
-        <span class="cta-spark s1">✦</span><span class="cta-spark s2">✧</span>
+        <span class="cta-orb" aria-hidden="true"><svg class="ico"><use href="#i-chat"/></svg></span>
         <span class="cta-text"><b id="ctaChatTitle">Chat with Maddie</b><small>baat karo · mic se bhi</small></span>
+        <span class="cta-arrow" aria-hidden="true">›</span>
       </button>
       <p class="credit-mini">Developed by <b>Mendarua</b> · made with 💜</p>
     </div>
 
     <nav class="dock" aria-label="Main navigation">
-      <button class="dock-item active" data-nav="home" type="button"><i>🏠</i><span>Home</span></button>
-      <button class="dock-item" data-nav="chat" type="button"><i>💬</i><span>Chat</span></button>
-      <button class="dock-item" data-nav="focus" type="button"><i>⏳</i><span>Focus</span></button>
-      <button class="dock-item" data-nav="settings" type="button"><i>⚙️</i><span>Settings</span></button>
+      <button class="dock-item active" data-nav="home" type="button"><i><svg class="ico"><use href="#i-home"/></svg></i><span>Home</span></button>
+      <button class="dock-item" data-nav="chat" type="button"><i><svg class="ico"><use href="#i-chat"/></svg></i><span>Chat</span></button>
+      <button class="dock-item" data-nav="focus" type="button"><i><svg class="ico"><use href="#i-timer"/></svg></i><span>Focus</span></button>
+      <button class="dock-item" data-nav="settings" type="button"><i><svg class="ico"><use href="#i-settings"/></svg></i><span>Settings</span></button>
     </nav>
   </main>
 

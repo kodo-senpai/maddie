@@ -1,14 +1,14 @@
 {
   "name": "Maddie — your little companion",
   "short_name": "Maddie",
-  "description": "Maddie — ek smart, pyaari companion pet jo tumhari baat sunti hai, padhai me help karti hai aur kabhi akela nahi chhodti.",
+  "description": "Maddie & Raven — 3D anime study lobby companion app. Baat karo, padhai karo, missions aur gifts ke saath.",
   "id": "/app/",
   "start_url": "/app/",
   "scope": "/app/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffe7d1",
-  "theme_color": "#ffe7d1",
+  "background_color": "#141133",
+  "theme_color": "#17143f",
   "lang": "en-IN",
   "categories": ["lifestyle", "productivity"],
   "icons": [

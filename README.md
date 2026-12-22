@@ -12,8 +12,9 @@ Ek cute, smart companion pet app: 20 super-res expressions, chat + voice, smart 
 | Feature | Kahan |
 | --- | --- |
 | 20 expression clips (4x super-resolution + transparent background) | `frontend/app/clips/*.webp` |
-| Warm game-style home: level, energy, bond, daily missions, side buttons, dock | `frontend/app/index.html`, `style.css`, `app.js` |
-| Interactive pet: tap (voice + reaction), double-tap party, long-press cuddle, petting swipe, pointer tilt, flying clip stickers, idle lines | `frontend/app/app.js` |
+| Premium 3D anime game-lobby home: layered generative background (day + night), floating petals/sparkles, 3D holo pedestal, glass HUD, tilted 3D quick-menu cards, glossy CTA, glass dock, intro animation | `frontend/app/index.html`, `lobby3d.css`, `app.js`, `img/lobby/` |
+| Lobby squad characters **Kai** (cool senior) & **Luna** (bright topper): animated full-body cutouts flanking the pet, float/breathe loop, tap to wave + speak a line; character-aware accent themes for Maddie/Raven | `frontend/app/index.html`, `lobby3d.css`, `app.js`, `img/lobby/char-*.webp` |
+| Interactive pet: tap (voice + reaction), double-tap party, long-press cuddle, petting swipe, real 3D pointer tilt (rotateX/rotateY) + mood-based motion animations, flying clip stickers, idle lines | `frontend/app/app.js`, `lobby3d.css` |
 | Chat + mic + auto voice + smart quick replies + app actions | `frontend/app/app.js` |
 | Smart brain: memory of name/likes/exam, actions (focus, breathe, gift, mood), useful Hinglish replies, long chapter explanations (up to 4096 output tokens, ~3,500+ chars) | `worker/src/index.js` |
 | 18 Edge TTS voices including 5 Maddie cold voices (Swara Cold, Madhur Cold, Ava Cold, Emma Cold, Neerja Cold), cute Raven voices (Swara Cute, Madhur Cute, Ana, Maisie) + fallback; mood + bond stage + panic voice modulation, emoji/markdown cleanup so TTS sirf baat bolta hai, single-voice playback (no double voice), long replies chunked | `worker/src/index.js`, `tts.js`, `drm.js`, `frontend/app/app.js` |
