@@ -103,6 +103,20 @@ const VOICES = [
 ];
 if (!VOICES.some((v) => v.id === currentVoice())) setCurrentVoice('auto');
 
+// Lite mode: default ON for touch phones so heavy blurs/animations do not lag.
+const touchDevice = (() => {
+  try {
+    const conn = navigator.connection || {};
+    return window.matchMedia('(pointer: coarse)').matches || conn.saveData === true || (navigator.maxTouchPoints || 0) > 0;
+  } catch (_) { return false; }
+})();
+if (typeof settings.lite !== 'boolean') settings.lite = touchDevice;
+let lobbyLite = !!settings.lite;
+function applyLite() {
+  lobbyLite = !!settings.lite;
+  document.body.classList.toggle('perf-lite', lobbyLite);
+}
+
 // ---------- extra state: exam, gifts, diary, moods, dream, ambient ----------
 let exam = Object.assign({ name: '', date: '', subject: '', celebrated: false, wakeCelebrated: '' }, store.get(EXAM_KEY, {}));
 if (typeof exam.name !== 'string') exam.name = '';
@@ -2562,6 +2576,7 @@ $('floatingToggle').addEventListener('change', (ev) => {
 function renderSettings() {
   $('voiceSelect').value = currentVoice();
   $('autoSpeak').checked = settings.autospeak;
+  $('liteToggle').checked = !!settings.lite;
   $('btnVoiceToggle').textContent = settings.autospeak ? '🔊' : '🔇';
   $('voiceFieldLabel').textContent = personaName() + ' ki awaaz';
   document.querySelectorAll('#personaPick .persona-card').forEach((b) => b.classList.toggle('active', b.dataset.persona === persona));
@@ -2662,6 +2677,12 @@ $('autoSpeak').addEventListener('change', (ev) => {
   store.set(SETTINGS_KEY, settings);
   $('btnVoiceToggle').textContent = settings.autospeak ? '🔊' : '🔇';
   if (!settings.autospeak) stopSpeaking();
+});
+$('liteToggle').addEventListener('change', (ev) => {
+  settings.lite = !!ev.target.checked;
+  store.set(SETTINGS_KEY, settings);
+  applyLite();
+  toast(settings.lite ? 'Lite mode ON — ab app smooth chalegi' : 'Full 3D mode ON — phone thoda slow ho sakta hai');
 });
 $('btnClearChat').addEventListener('click', () => {
   history = [];
@@ -2777,11 +2798,14 @@ function initLobby3D() {
     if (intro) intro.classList.add('done');
     setTimeout(() => { if (intro && intro.parentNode) intro.parentNode.removeChild(intro); }, 900);
   };
-  if (intro) {
+  let introSeen = false;
+  try { introSeen = sessionStorage.getItem('maddie.introSeen') === '1'; } catch (_) { /* ignore */ }
+  if (intro && !lobbyLite && !introSeen) {
+    try { sessionStorage.setItem('maddie.introSeen', '1'); } catch (_) { /* ignore */ }
     intro.addEventListener('pointerdown', reveal, { once: true });
-    setTimeout(reveal, 1150);
+    setTimeout(reveal, 950);
   } else {
-    document.body.classList.add('lobby-ready');
+    reveal();
   }
 
   // Lobby squad interactions (do not trigger pet tap).
@@ -2829,7 +2853,7 @@ function initLobby3D() {
 
   // Floating petals + holo sparkles canvas.
   const canvas = $('fxCanvas');
-  if (!canvas || lobbyFxStarted) return;
+  if (!canvas || lobbyFxStarted || lobbyLite) return;
   lobbyFxStarted = true;
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0, dpr = 1;
@@ -2884,6 +2908,7 @@ function initLobby3D() {
 }
 
 function init() {
+  applyLite();
   renderVoiceSelect();
   renderChat();
   renderSettings();

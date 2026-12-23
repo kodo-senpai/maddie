@@ -36,6 +36,7 @@ class MainActivity : Activity() {
         private const val AUDIO_PERMISSION_REQUEST = 55
         private const val NOTIFICATION_REQUEST = 66
         private const val PREFS = "maddie_prefs"
+        private val APP_BG = 0xFF141133.toInt()
         private const val KEY_FLOATING = "floating_pet"
         private const val KEY_SHADOW_CONFIG = "shadow_config"
         private const val CALL_REQUEST = 88
@@ -52,15 +53,24 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        applyWarmSystemBars()
+        applyDarkSystemBars()
         web = WebView(this)
         setContentView(web)
-        web.setBackgroundColor(0xFFFFE7D1.toInt())
+        web.setBackgroundColor(APP_BG)
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.isScrollbarFadingEnabled = true
+        web.alpha = 0f
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
         web.settings.allowFileAccess = false
         web.settings.databaseEnabled = true
+        web.settings.setSupportZoom(false)
+        web.settings.builtInZoomControls = false
+        web.settings.displayZoomControls = false
+        web.settings.javaScriptCanOpenWindowsAutomatically = false
+        web.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 pendingPermissionRequest = request
@@ -72,6 +82,11 @@ class MainActivity : Activity() {
             }
         }
         web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (web.alpha < 1f) web.animate().alpha(1f).setDuration(180).start()
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val appHost = Uri.parse(BuildConfig.APP_URL).host
@@ -93,13 +108,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun applyWarmSystemBars() {
-        window.statusBarColor = 0xFFFFE7D1.toInt()
-        window.navigationBarColor = 0xFFFFE7D1.toInt()
+    private fun applyDarkSystemBars() {
+        window.statusBarColor = APP_BG
+        window.navigationBarColor = APP_BG
         var flags = window.decorView.systemUiVisibility
-        flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        flags = flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            flags = flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
         }
         window.decorView.systemUiVisibility = flags
     }

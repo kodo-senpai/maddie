@@ -1,5 +1,5 @@
 // Maddie service worker: network-first for app code, cache-first for clips and images.
-const CACHE = 'maddie-app-v6';
+const CACHE = 'maddie-app-v7';
 const NAMES = [
   'neutral', 'happy', 'surprised', 'confused', 'angry',
   'crying', 'shy', 'love', 'sleepy', 'yawn',
@@ -56,17 +56,21 @@ self.addEventListener('fetch', (event) => {
     ['document', 'script', 'style', 'worker', 'manifest'].includes(req.destination);
 
   if (isCode) {
-    // network-first: new deploys show up on the next open
+    // stale-while-revalidate: open instantly from cache, update in the background
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+      caches.match(req).then((hit) => {
+        const fresh = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => hit || caches.match('./index.html'));
+        if (hit) return hit;
+        return fresh;
+      })
     );
   } else {
     // cache-first for clips, images, icons
