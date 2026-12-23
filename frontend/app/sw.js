@@ -1,5 +1,5 @@
 // Maddie service worker: network-first for app code, cache-first for clips and images.
-const CACHE = 'maddie-app-v7';
+const CACHE = 'maddie-app-v8';
 const NAMES = [
   'neutral', 'happy', 'surprised', 'confused', 'angry',
   'crying', 'shy', 'love', 'sleepy', 'yawn',

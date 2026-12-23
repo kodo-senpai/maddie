@@ -992,7 +992,7 @@ async function fetchTtsChunk(text, mood) {
     audioCache.set(key, blob);
     return blob;
   }
-  const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(voice)}&mood=${encodeURIComponent(mood)}&persona=${encodeURIComponent(persona)}&level=${level}&panic=${panic}`, { headers: CLIENT_HEADERS });
+  const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(voice)}&mood=${encodeURIComponent(mood)}&persona=${encodeURIComponent(persona)}&level=${level}&panic=${panic}`, { headers: CLIENT_HEADERS, signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
   if (!res.ok) throw new Error('tts_' + res.status);
   blob = await res.blob();
   if (blob.size < 200) throw new Error('tts_small');
@@ -1963,7 +1963,8 @@ async function sendMessage(rawText) {
       const res = await fetch(`${API}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...CLIENT_HEADERS },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout ? AbortSignal.timeout(22000) : undefined
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.reply) {

@@ -331,6 +331,109 @@ function parseBrainReply(content, userText) {
   return { reply, mood, action };
 }
 
+// Ask the chat model. NVIDIA NIM is primary; if it is slow, Pollinations starts in parallel.
+// The first usable answer wins. This keeps replies fast even when one provider hangs.
+const POLLI_URL = 'https://text.pollinations.ai/openai';
+const BRAIN_TOTAL_MS = 20000;
+const BRAIN_REQ_MS = 18000;
+const BRAIN_HEDGE_MS = 2500;
+
+async function askBrain(env, systemPrompt, messages, task) {
+  const nvidiaModel = env.NVIDIA_MODEL || 'qwen/qwen4-35b-a3b';
+  const payload = (model) => JSON.stringify({
+    model,
+    messages: [{ role: 'system', content: systemPrompt }, ...messages],
+    max_tokens: task ? 800 : LIMITS.maxOutputTokens,
+    temperature: task ? 0.85 : 0.75,
+    top_p: 0.9,
+    stream: false
+  });
+  const ctrls = [];
+  const readContent = async (resp, label) => {
+    if (!resp.ok) {
+      const detail = await resp.text().catch(() => '');
+      console.log('brain error', label, resp.status, detail.slice(0, 200));
+      throw new Error('brain_status_' + label + '_' + resp.status);
+    }
+    const data = await resp.json().catch(() => null);
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content || !String(content).trim()) throw new Error('brain_empty');
+    return { model: label, content: String(content) };
+  };
+  const start = (label, url, headers, model) => {
+    const ctrl = new AbortController();
+    ctrls.push(ctrl);
+    const timer = setTimeout(() => ctrl.abort(), BRAIN_REQ_MS);
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 MaddieApp/1.0', ...headers },
+      body: payload(model),
+      signal: ctrl.signal
+    }).then((resp) => readContent(resp, label)).finally(() => clearTimeout(timer));
+  };
+  const providers = [];
+  if (env.AI && typeof env.AI.run === 'function') {
+    providers.push(async () => {
+      const ctrl = new AbortController();
+      ctrls.push(ctrl);
+      const timer = setTimeout(() => ctrl.abort(), BRAIN_REQ_MS);
+      try {
+        const data = await env.AI.run(env.CF_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
+          messages: [{ role: 'system', content: systemPrompt }, ...messages],
+          max_tokens: task ? 800 : LIMITS.maxOutputTokens,
+          temperature: task ? 0.85 : 0.75
+        });
+        let content = '';
+        if (typeof data === 'string') content = data;
+        else if (data?.choices?.[0]?.message?.content) content = data.choices[0].message.content;
+        else if (typeof data?.response === 'string') content = data.response;
+        if (!content || !String(content).trim()) throw new Error('brain_empty');
+        return { model: 'workers-ai', content: String(content) };
+      } catch (e) {
+        console.log('brain error workers-ai', String(e && e.message || e));
+        throw new Error('brain_status_workersai_' + String(e && e.message || e).slice(0, 120));
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+  }
+  providers.push(() => start('pollinations', POLLI_URL, {}, 'openai'));
+  if (env.NVIDIA_API_KEY) {
+    providers.push(() => start('nvidia', NVIDIA_URL, { Authorization: `Bearer ${env.NVIDIA_API_KEY}` }, nvidiaModel));
+  }
+
+  return await new Promise((resolve, reject) => {
+    let settled = false;
+    let next = 0;
+    let lastErr = null;
+    const timers = [];
+    const finish = (ok, val) => {
+      if (settled) return;
+      settled = true;
+      timers.forEach(clearTimeout);
+      for (const c of ctrls) { try { c.abort(); } catch (_e) { /* ignore */ } }
+      if (ok) resolve(val); else reject(val);
+    };
+    const launch = () => {
+      if (settled || next >= providers.length) return;
+      const run = providers[next++];
+      run().then(
+        (out) => finish(true, out),
+        (err) => {
+          lastErr = err;
+          if (next >= providers.length) finish(false, err);
+          else launch();
+        }
+      );
+      if (next < providers.length) {
+        timers.push(setTimeout(() => { if (!settled) launch(); }, BRAIN_HEDGE_MS));
+      }
+    };
+    launch();
+    timers.push(setTimeout(() => finish(false, lastErr || new Error('brain_timeout')), BRAIN_TOTAL_MS));
+  });
+}
+
 async function handleChat(request, env) {
   let body;
   try {
@@ -347,41 +450,18 @@ async function handleChat(request, env) {
     messages = [{ role: 'user', content: taskPrompt }];
   }
   if (!messages.length) return json({ error: 'empty' }, 400);
-  if (!env.NVIDIA_API_KEY) return json({ error: 'brain_not_configured' }, 500);
 
   const memory = cleanMemory(body.memory);
   const systemPrompt = buildSystemPrompt(memory, body.localTime, body);
-  const model = env.NVIDIA_MODEL || 'qwen/qwen4-35b-a3b';
-  let resp;
+  let content = '';
   try {
-    resp = await fetch(NVIDIA_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.NVIDIA_API_KEY}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'system', content: systemPrompt }, ...messages],
-        max_tokens: task ? 800 : LIMITS.maxOutputTokens,
-        temperature: task ? 0.85 : 0.75,
-        top_p: 0.9,
-        stream: false
-      }),
-      signal: AbortSignal.timeout(task ? 30000 : 110000)
-    });
-  } catch (_e) {
-    return json({ error: 'brain_timeout' }, 504);
+    content = (await askBrain(env, systemPrompt, messages, task)).content;
+  } catch (e) {
+    const msg = String(e && e.message || '');
+    const timeout = /timeout|abort/.test(msg);
+    console.log('brain failed', msg);
+    return json({ error: timeout ? 'brain_timeout' : 'brain_error' }, timeout ? 504 : 502);
   }
-  if (!resp.ok) {
-    const detail = await resp.text().catch(() => '');
-    console.log('NVIDIA error', resp.status, detail.slice(0, 300));
-    return json({ error: 'brain_error', status: resp.status }, 502);
-  }
-  const data = await resp.json().catch(() => null);
-  const content = data?.choices?.[0]?.message?.content;
-  if (!content) return json({ error: 'brain_empty' }, 502);
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
   const parsed = parseBrainReply(content, task ? 'neutral' : lastUser);
   if (task) {

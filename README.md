@@ -44,7 +44,8 @@ Phone (APK or PWA) ──► Cloudflare Pages  https://maddie-dtx.pages.dev/app/
       │  chat / tts
       ▼
 Cloudflare Worker  https://maddie-api.kodo-senpai.workers.dev
-      ├──► NVIDIA NIM  (chat + memory + actions, key = Cloudflare secret NVIDIA_API_KEY)
+      ├──► Cloudflare Workers AI  (chat + memory + actions, binding AI, default @cf/meta/llama-3.3-70b-instruct-fp8-fast)
+      ├──► NVIDIA NIM + Pollinations  (backup chat when Workers AI is slow or fails, key = secret NVIDIA_API_KEY)
       └──► Edge TTS    (11 voices; Google TTS fallback)
 ```
 
@@ -80,8 +81,9 @@ Edge TTS unofficial hai; agar fail ho to Google TTS, phir phone ka speechSynthes
 
 ## Secrets & config
 
-- Worker secret (Cloudflare): `NVIDIA_API_KEY` → `cd worker && npx wrangler secret put NVIDIA_API_KEY`
-- Worker var: `NVIDIA_MODEL` in `worker/wrangler.toml` (default `qwen/qwen4-35b-a3b`)
+- Worker secret (Cloudflare, optional backup): `NVIDIA_API_KEY` → `cd worker && npx wrangler secret put NVIDIA_API_KEY`
+- Worker vars in `worker/wrangler.toml`: `CF_MODEL` (default `@cf/meta/llama-3.3-70b-instruct-fp8-fast`), `NVIDIA_MODEL` (default `qwen/qwen4-35b-a3b`); Workers AI binding `AI`
+- Chat fast-fail: worker replies in about 20s max, frontend chat/TTS calls have 22s/15s timeout and then use local replies so chat never hangs
 - KV namespace `RATE` (binding `RATE`, id in `worker/wrangler.toml`) → rate limit + TTS cache
 - Frontend API URL: `frontend/app/config.js`
 - APK live URL: `android/gradle.properties` (`maddieAppUrl`)

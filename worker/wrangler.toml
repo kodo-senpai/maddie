@@ -4,10 +4,15 @@ compatibility_date = "2025-12-01"
 workers_dev = true
 
 [vars]
-# Chat model on NVIDIA NIM (build.nvidia.com).
+# Primary chat model on Cloudflare Workers AI (binding AI).
+CF_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# Backup chat model on NVIDIA NIM (build.nvidia.com).
 NVIDIA_MODEL = "qwen/qwen4-35b-a3b"
 
 # KV namespace: rate limiting + TTS cache
+[ai]
+binding = "AI"
+
 [[kv_namespaces]]
 binding = "RATE"
 id = "83b9b836148d43d29070fd11b9584347"
